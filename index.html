@@ -12,12 +12,17 @@
         #start-screen p { color: #00e5ff; font-size: 24px; margin-bottom: 40px; }
         #start-btn { background: transparent; border: 2px solid #00e5ff; color: #00e5ff; padding: 15px 40px; font-family: 'VT323', monospace; font-size: 32px; cursor: pointer; box-shadow: 0 0 15px rgba(0,229,255,0.4); }
         #start-btn:active { background: #00e5ff; color: #000; }
+        
+        /* Mission HUD */
+        #mission-hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 10; pointer-events: none; }
+        #mission-title { color: #ffcc00; font-size: 20px; text-shadow: 2px 2px 0 #000; }
+        #mission-desc { color: #fff; font-size: 16px; text-shadow: 2px 2px 0 #000; }
     </style>
 </head>
 <body>
     <div id="start-screen">
         <h1>VICE STREETS</h1>
-        <p>JJ IS BACK.</p>
+        <p>THE CAMPAIGN</p>
         <button id="start-btn">TAP TO PLAY</button>
     </div>
 
@@ -33,12 +38,16 @@
         <div class="hud-item" style="align-items: center;">
             <span class="label">HEALTH</span>
             <div class="bar"><div id="health-fill"></div></div>
-            <span id="objective" class="value gold" style="font-size: 16px; margin-top: 5px;">MISSION: Go to Diner</span>
         </div>
         <div class="hud-item" style="align-items: flex-end;">
             <span class="label">WANTED</span>
             <span id="wanted" class="value gold">☆☆☆☆☆</span>
         </div>
+    </div>
+
+    <div id="mission-hud">
+        <div id="mission-title">MISSION 1</div>
+        <div id="mission-desc">Go to the Diner</div>
     </div>
 
     <div id="controls">
