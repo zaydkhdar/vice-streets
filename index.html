@@ -6,8 +6,23 @@
     <title>Vice Streets 2D</title>
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        /* Start Screen Specific Styles */
+        #start-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        #start-screen h1 { color: #ff0055; font-size: 60px; text-shadow: 0 0 20px #ff0055; margin-bottom: 10px; }
+        #start-screen p { color: #00e5ff; font-size: 24px; margin-bottom: 40px; }
+        #start-btn { background: transparent; border: 2px solid #00e5ff; color: #00e5ff; padding: 15px 40px; font-family: 'VT323', monospace; font-size: 32px; cursor: pointer; box-shadow: 0 0 15px rgba(0,229,255,0.4); }
+        #start-btn:active { background: #00e5ff; color: #000; }
+    </style>
 </head>
 <body>
+    <!-- TAP TO PLAY SCREEN -->
+    <div id="start-screen">
+        <h1>VICE STREETS</h1>
+        <p>JJ IS BACK.</p>
+        <button id="start-btn">TAP TO PLAY</button>
+    </div>
+
     <div id="rotate-overlay">ROTATE YOUR DEVICE<br>LANDSCAPE REQUIRED</div>
 
     <canvas id="gameCanvas"></canvas>
@@ -39,4 +54,4 @@
 
     <script src="game.js"></script>
 </body>
-</html>
+        </html>
