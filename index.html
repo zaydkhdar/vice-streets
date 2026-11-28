@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Room 14 v3 — 3D Rig</title>
+<title>Room 14 v4 — Full Anatomy</title>
 <style>
   body { margin: 0; overflow: hidden; background: #060309; touch-action: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
@@ -24,7 +24,7 @@ import * as THREE from 'three';
    SCENE SETUP & LIGHTING
    ========================================= */
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x060309, 0.025); // Depth fade
+scene.fog = new THREE.FogExp2(0x060309, 0.02);
 
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.position.set(0, 1.5, 4.5);
@@ -37,35 +37,82 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-// Lighting Rig
-const ambient = new THREE.AmbientLight(0x1a1025, 1.5);
+// Lighting Rig (Key, Fill, Rim)
+const ambient = new THREE.AmbientLight(0x1a1025, 1.2);
 scene.add(ambient);
 
-const keyLight = new THREE.DirectionalLight(0xffd6b4, 2.5);
+const keyLight = new THREE.DirectionalLight(0xffd6b4, 2.8);
 keyLight.position.set(2, 4, 3);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.width = 1024;
 keyLight.shadow.mapSize.height = 1024;
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0x7a4560, 1.0);
-fillLight.position.set(-3, 2, -2);
+const fillLight = new THREE.DirectionalLight(0x7a4560, 1.5);
+fillLight.position.set(-3, 2, 2);
 scene.add(fillLight);
 
-const rimLight = new THREE.DirectionalLight(0xc4885f, 1.5);
+const rimLight = new THREE.DirectionalLight(0xc4885f, 2.0);
 rimLight.position.set(0, 3, -4);
 scene.add(rimLight);
 
 /* =========================================
-   MATERIALS
+   PROCEDURAL TEXTURES & MATERIALS
    ========================================= */
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a07a, roughness: 0.45, metalness: 0.05 });
-const skinDarkMat = new THREE.MeshStandardMaterial({ color: 0xa86f4e, roughness: 0.5 });
+// Generate a noise texture for skin pores/wrinkles
+function makeNoiseTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.createImageData(512, 512);
+    for (let i = 0; i < imgData.data.length; i += 4) {
+        const val = Math.random() * 255;
+        imgData.data[i] = val;
+        imgData.data[i+1] = val;
+        imgData.data[i+2] = val;
+        imgData.data[i+3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 8);
+    return tex;
+}
+const bumpTex = makeNoiseTexture();
+
+const skinMat = new THREE.MeshStandardMaterial({ 
+    color: 0xd9a07a, 
+    roughness: 0.55, 
+    metalness: 0.0,
+    bumpMap: bumpTex,
+    bumpScale: 0.015
+});
+const skinDarkMat = new THREE.MeshStandardMaterial({ color: 0xa86f4e, roughness: 0.6 });
 const hairMat = new THREE.MeshStandardMaterial({ color: 0x180f1e, roughness: 0.8 });
 const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf2eae4, roughness: 0.1 });
 const irisMat = new THREE.MeshStandardMaterial({ color: 0x2c1a24, roughness: 0.05 });
-const lipMat = new THREE.MeshStandardMaterial({ color: 0xb25a66, roughness: 0.3 });
+const lipMat = new THREE.MeshStandardMaterial({ color: 0xb25a66, roughness: 0.2 });
 const mouthInnerMat = new THREE.MeshStandardMaterial({ color: 0x3c121c, roughness: 0.9 });
+const tongueMat = new THREE.MeshStandardMaterial({ color: 0xc07a6c, roughness: 0.4 });
+
+// Wetness/Saliva Shader
+const wetMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transmission: 0.95,
+    opacity: 1,
+    transparent: true,
+    roughness: 0.1,
+    metalness: 0,
+    ior: 1.33,
+    thickness: 0.5
+});
+
+// Genitalia Materials
+const areolaMat = new THREE.MeshStandardMaterial({ color: 0x8b4a46, roughness: 0.5, bumpMap: bumpTex, bumpScale: 0.01 });
+const nippleMat = new THREE.MeshStandardMaterial({ color: 0xa86258, roughness: 0.4 });
+const pussyOuterMat = new THREE.MeshStandardMaterial({ color: 0xc98f6c, roughness: 0.5, bumpMap: bumpTex, bumpScale: 0.01 });
+const pussyInnerMat = new THREE.MeshStandardMaterial({ color: 0x8d4a55, roughness: 0.7 });
+const clitMat = new THREE.MeshStandardMaterial({ color: 0x5a232f, roughness: 0.3 });
 
 /* =========================================
    3D SPRING PHYSICS
@@ -89,8 +136,8 @@ class Spring3D {
 }
 
 const jiggleL = new Spring3D(300, 18);
-const jiggleR = new Spring3D(300, 18);
-const hipSpring = new Spring3D(400, 22);
+const jiggleR = new THREE.Vector3(); // reset
+const jiggleRSpring = new Spring3D(300, 18);
 
 /* =========================================
    PROCEDURAL HUMANOID RIG
@@ -106,114 +153,154 @@ torso.castShadow = true;
 rig.add(torso);
 
 // 2. Head & Neck
-const neckGeo = new THREE.CylinderGeometry(0.12, 0.15, 0.3, 16);
-const neck = new THREE.Mesh(neckGeo, skinDarkMat);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.3, 16), skinDarkMat);
 neck.position.y = 2.05;
 rig.add(neck);
 
-const headGeo = new THREE.SphereGeometry(0.35, 32, 32);
-const head = new THREE.Mesh(headGeo, skinMat);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), skinMat);
 head.position.y = 2.4;
 head.scale.set(0.9, 1.1, 0.95);
 head.castShadow = true;
 rig.add(head);
 
-// 3. Face Details
-// Eyes
-const eyeGeo = new THREE.SphereGeometry(0.06, 16, 16);
-const eyeL = new THREE.Mesh(eyeGeo, eyeWhiteMat);
+// 3. Face Details (Eyes, Nose, Mouth)
+const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 16), eyeWhiteMat);
 eyeL.position.set(-0.12, 2.45, 0.28);
 rig.add(eyeL);
-const eyeR = new THREE.Mesh(eyeGeo, eyeWhiteMat);
-eyeR.position.set(0.12, 2.45, 0.28);
-rig.add(eyeR);
+const eyeR = eyeL.clone(); eyeR.position.x = 0.12; rig.add(eyeR);
 
-// Irises
-const irisGeo = new THREE.SphereGeometry(0.03, 16, 16);
-const irisL = new THREE.Mesh(irisGeo, irisMat);
+const irisL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 16), irisMat);
 irisL.position.set(-0.12, 2.45, 0.33);
 rig.add(irisL);
-const irisR = new THREE.Mesh(irisGeo, irisMat);
-irisR.position.set(0.12, 2.45, 0.33);
-rig.add(irisR);
+const irisR = irisL.clone(); irisR.position.x = 0.12; rig.add(irisR);
 
-// Nose
-const noseGeo = new THREE.ConeGeometry(0.05, 0.15, 16);
-const nose = new THREE.Mesh(noseGeo, skinMat);
+const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.15, 16), skinMat);
 nose.rotation.x = Math.PI / 2.2;
 nose.position.set(0, 2.36, 0.34);
 rig.add(nose);
 
-// Lips / Mouth
-const lipGeo = new THREE.TorusGeometry(0.07, 0.02, 16, 32);
-const lips = new THREE.Mesh(lipGeo, lipMat);
+// Mouth & Saliva
+const lips = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 16, 32), lipMat);
 lips.position.set(0, 2.25, 0.32);
 lips.rotation.x = -Math.PI / 2;
 rig.add(lips);
 
-// Mouth Interior (jaw drop)
-const mouthInnerGeo = new THREE.SphereGeometry(0.06, 16, 16);
-const mouthInner = new THREE.Mesh(mouthInnerGeo, mouthInnerMat);
+const mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 16), mouthInnerMat);
 mouthInner.position.set(0, 2.24, 0.3);
 mouthInner.scale.set(1, 0.5, 0.5);
 rig.add(mouthInner);
 
-// Hair (Cap)
-const hairGeo = new THREE.SphereGeometry(0.37, 32, 32, 0, Math.PI * 2, 0, Math.PI / 1.6);
-const hair = new THREE.Mesh(hairGeo, hairMat);
-hair.position.y = 2.4;
-hair.castShadow = true;
-rig.add(hair);
+const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 16), tongueMat);
+tongue.scale.set(1.2, 0.3, 1);
+tongue.position.set(0, 2.22, 0.28);
+rig.add(tongue);
 
-// 4. Arms
-const armGeo = new THREE.CylinderGeometry(0.09, 0.07, 1.1, 16);
-const shoulderL = new THREE.Group();
-shoulderL.position.set(-0.55, 1.8, 0);
-shoulderL.rotation.z = 0.15;
-rig.add(shoulderL);
-const armL = new THREE.Mesh(armGeo, skinMat);
-armL.position.y = -0.55;
-armL.castShadow = true;
-shoulderL.add(armL);
+const saliva = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), wetMat);
+saliva.position.set(0.02, 2.24, 0.33);
+saliva.scale.set(0.4, 1.2, 0.4);
+rig.add(saliva);
 
-const shoulderR = new THREE.Group();
-shoulderR.position.set(0.55, 1.8, 0);
-shoulderR.rotation.z = -0.15;
-rig.add(shoulderR);
-const armR = new THREE.Mesh(armGeo, skinMat);
-armR.position.y = -0.55;
-armR.castShadow = true;
-shoulderR.add(armR);
+// 4. Hair (Cap + 3D Strands)
+const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.37, 32, 32, 0, Math.PI * 2, 0, Math.PI / 1.6), hairMat);
+hairCap.position.y = 2.4;
+hairCap.castShadow = true;
+rig.add(hairCap);
 
-// 5. Legs
-const legGeo = new THREE.CylinderGeometry(0.14, 0.1, 1.4, 16);
-const hipL = new THREE.Group();
-hipL.position.set(-0.25, 0.7, 0);
-rig.add(hipL);
-const legL = new THREE.Mesh(legGeo, skinMat);
-legL.position.y = -0.7;
-legL.castShadow = true;
-hipL.add(legL);
+for(let i=0; i<25; i++) {
+    const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3((Math.random()-0.5)*0.6, 2.6, (Math.random()-0.5)*0.5),
+        new THREE.Vector3((Math.random()-0.5)*0.8, 2.1, -0.2),
+        new THREE.Vector3((Math.random()-0.5)*1.0, 1.5, -0.4),
+        new THREE.Vector3((Math.random()-0.5)*1.2, 0.9, -0.3)
+    ]);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.01, 8, false), hairMat);
+    rig.add(tube);
+}
 
-const hipR = new THREE.Group();
-hipR.position.set(0.25, 0.7, 0);
-rig.add(hipR);
-const legR = new THREE.Mesh(legGeo, skinMat);
-legR.position.y = -0.7;
-legR.castShadow = true;
-hipR.add(legR);
+// 5. Arms & Legs
+const shoulderL = new THREE.Group(); shoulderL.position.set(-0.55, 1.8, 0); shoulderL.rotation.z = 0.15; rig.add(shoulderL);
+shoulderL.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 1.1, 16), skinMat)).position.y = -0.55;
 
-// 6. Chest Physics Targets
-const breastGeo = new THREE.SphereGeometry(0.18, 32, 32);
-const breastL = new THREE.Mesh(breastGeo, skinMat);
-breastL.position.set(-0.22, 1.55, 0.3);
-breastL.castShadow = true;
-rig.add(breastL);
+const shoulderR = new THREE.Group(); shoulderR.position.set(0.55, 1.8, 0); shoulderR.rotation.z = -0.15; rig.add(shoulderR);
+shoulderR.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 1.1, 16), skinMat)).position.y = -0.55;
 
-const breastR = new THREE.Mesh(breastGeo, skinMat);
-breastR.position.set(0.22, 1.55, 0.3);
-breastR.castShadow = true;
-rig.add(breastR);
+const hipL = new THREE.Group(); hipL.position.set(-0.25, 0.7, 0); rig.add(hipL);
+hipL.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 1.4, 16), skinMat)).position.y = -0.7;
+
+const hipR = new THREE.Group(); hipR.position.set(0.25, 0.7, 0); rig.add(hipR);
+hipR.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 1.4, 16), skinMat)).position.y = -0.7;
+
+/* =========================================
+   EXPLICIT ANATOMY (Breasts & Pussy)
+   ========================================= */
+
+// --- Breasts ---
+function createBreast(isLeft) {
+    const group = new THREE.Group();
+    const sign = isLeft ? -1 : 1;
+    
+    // Main mass
+    const base = new THREE.Mesh(new THREE.SphereGeometry(0.18, 32, 32), skinMat);
+    base.castShadow = true;
+    group.add(base);
+    
+    // Areola
+    const areola = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.01, 32), areolaMat);
+    areola.rotation.x = Math.PI / 2;
+    areola.position.set(0, 0, 0.17);
+    group.add(areola);
+    
+    // Nipple
+    const nipple = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.04, 0.03, 16), nippleMat);
+    nipple.rotation.x = Math.PI / 2;
+    nipple.position.set(0, 0, 0.18);
+    group.add(nipple);
+    
+    group.position.set(sign * 0.22, 1.55, 0.3);
+    return group;
+}
+
+const breastLGroup = createBreast(true);
+const breastRGroup = createBreast(false);
+rig.add(breastLGroup, breastRGroup);
+
+// --- Pussy ---
+const pussyGroup = new THREE.Group();
+pussyGroup.position.set(0, 0.65, 0.18); // Groin area
+
+// Mons pubis
+const mons = new THREE.Mesh(new THREE.SphereGeometry(0.2, 32, 32), skinMat);
+mons.scale.set(1.2, 0.7, 0.6);
+pussyGroup.add(mons);
+
+// Labia Majora
+const labiaL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 32, 32), pussyOuterMat);
+labiaL.position.set(-0.07, -0.05, 0.08);
+labiaL.scale.set(0.8, 1.4, 0.7);
+pussyGroup.add(labiaL);
+
+const labiaR = labiaL.clone();
+labiaR.position.x = 0.07;
+pussyGroup.add(labiaR);
+
+// Inner Slit / Labia Minora
+const slit = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 32), pussyInnerMat);
+slit.position.set(0, -0.05, 0.12);
+slit.scale.set(0.8, 1.8, 0.4);
+pussyGroup.add(slit);
+
+// Clitoris
+const clit = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 16), clitMat);
+clit.position.set(0, 0.06, 0.17);
+pussyGroup.add(clit);
+
+// Wetness
+const pussyWet = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), wetMat);
+pussyWet.position.set(0, -0.02, 0.15);
+pussyWet.scale.set(1.5, 0.5, 0.5);
+pussyGroup.add(pussyWet);
+
+rig.add(pussyGroup);
 
 /* =========================================
    ANIMATION LOOP
@@ -223,38 +310,36 @@ let last = performance.now();
 function animate(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
-  
   const t = now * 0.001;
   
-  // Drive the animation (simulating the 'thrust'/'twerk' motion)
-  const motion = Math.sin(t * 6.0); // Fast rhythm
+  // Core motion (simulating thrust/twerk)
+  const motion = Math.sin(t * 6.0);
   const slowSway = Math.sin(t * 1.5) * 0.1;
 
-  // Apply movement to the root rig
+  // Rig movement
   rig.position.y = motion * 0.05;
   rig.rotation.z = slowSway;
 
-  // Impulse physics based on acceleration
+  // Physics impulses based on acceleration
   const accel = Math.cos(t * 6.0) * 8.0;
   jiggleL.impulse(0, -accel * 0.02, -accel * 0.01);
-  jiggleR.impulse(0, -accel * 0.02, -accel * 0.01);
-  hipSpring.impulse(0, -accel * 0.01, 0);
+  jiggleRSpring.impulse(0, -accel * 0.02, -accel * 0.01);
 
-  // Update springs
   jiggleL.update(dt);
-  jiggleR.update(dt);
-  hipSpring.update(dt);
+  jiggleRSpring.update(dt);
 
-  // Apply spring offsets to meshes
-  breastL.position.set(-0.22 + jiggleL.pos.x, 1.55 + jiggleL.pos.y, 0.3 + jiggleL.pos.z);
-  breastR.position.set(0.22 + jiggleR.pos.x, 1.55 + jiggleR.pos.y, 0.3 + jiggleR.pos.z);
+  // Apply spring physics to the breast groups
+  breastLGroup.position.set(-0.22 + jiggleL.pos.x, 1.55 + jiggleL.pos.y, 0.3 + jiggleL.pos.z);
+  breastRGroup.position.set(0.22 + jiggleRSpring.pos.x, 1.55 + jiggleRSpring.pos.y, 0.3 + jiggleRSpring.pos.z);
 
-  // Face detail animation (jaw drop)
-  const jawDrop = (motion * 0.5 + 0.5) * 0.05;
+  // Face animation (jaw drop, tongue movement)
+  const jawDrop = (motion * 0.5 + 0.5) * 0.04;
   mouthInner.scale.set(1, 0.5 + jawDrop, 0.5);
   lips.position.y = 2.25 - jawDrop * 0.5;
+  tongue.position.y = 2.22 - jawDrop * 0.2;
+  tongue.scale.z = 1 + (motion * 0.1);
 
-  // Arm movement
+  // Arms sway
   shoulderL.rotation.x = Math.sin(t * 3.0) * 0.1;
   shoulderR.rotation.x = Math.sin(t * 3.0) * 0.1;
 
@@ -264,9 +349,6 @@ function animate(now) {
 
 requestAnimationFrame(animate);
 
-/* =========================================
-   RESIZE HANDLER
-   ========================================= */
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
