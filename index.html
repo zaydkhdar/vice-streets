@@ -1,66 +1,372 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Vice Streets 2D</title>
-    <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
-    <style>
-        #start-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
-        #start-screen h1 { color: #ff0055; font-size: 60px; text-shadow: 0 0 20px #ff0055; margin-bottom: 10px; }
-        #start-screen p { color: #00e5ff; font-size: 24px; margin-bottom: 40px; }
-        #start-btn { background: transparent; border: 2px solid #00e5ff; color: #00e5ff; padding: 15px 40px; font-family: 'VT323', monospace; font-size: 32px; cursor: pointer; box-shadow: 0 0 15px rgba(0,229,255,0.4); }
-        #start-btn:active { background: #00e5ff; color: #000; }
-        
-        /* Mission HUD */
-        #mission-hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 10; pointer-events: none; }
-        #mission-title { color: #ffcc00; font-size: 20px; text-shadow: 2px 2px 0 #000; }
-        #mission-desc { color: #fff; font-size: 16px; text-shadow: 2px 2px 0 #000; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#060309">
+<title>Room 14</title>
+<style>
+  html,body{margin:0;height:100%;background:#060309;overflow:hidden;touch-action:none;
+            -webkit-user-select:none;user-select:none;}
+  canvas{display:block;width:100vw;height:100vh;}
+  #cap{position:fixed;left:0;right:0;bottom:9vh;text-align:center;color:#f6ecff;
+       font:600 clamp(15px,4.4vw,22px)/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       padding:0 8vw;text-shadow:0 2px 14px #000,0 0 44px #000;opacity:0;
+       transition:opacity .38s ease;pointer-events:none;letter-spacing:.01em;}
+  #cap.on{opacity:1;}
+</style>
 </head>
 <body>
-    <div id="start-screen">
-        <h1>VICE STREETS</h1>
-        <p>THE CAMPAIGN</p>
-        <button id="start-btn">TAP TO PLAY</button>
-    </div>
+<canvas id="cv"></canvas>
+<div id="cap"></div>
+<script>
+(() => {
+"use strict";
 
-    <div id="rotate-overlay">ROTATE YOUR DEVICE<br>LANDSCAPE REQUIRED</div>
+const cv  = document.getElementById('cv');
+const g   = cv.getContext('2d');
+const capEl = document.getElementById('cap');
 
-    <canvas id="gameCanvas"></canvas>
+let W = 0, H = 0, S = 1, DPR = 1;
 
-    <div id="hud">
-        <div class="hud-item">
-            <span class="label">CASH</span>
-            <span id="money" class="value green">$0</span>
-        </div>
-        <div class="hud-item" style="align-items: center;">
-            <span class="label">HEALTH</span>
-            <div class="bar"><div id="health-fill"></div></div>
-        </div>
-        <div class="hud-item" style="align-items: flex-end;">
-            <span class="label">WANTED</span>
-            <span id="wanted" class="value gold">☆☆☆☆☆</span>
-        </div>
-    </div>
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width  = Math.floor(W * DPR);
+  cv.height = Math.floor(H * DPR);
+  cv.style.width  = W + 'px';
+  cv.style.height = H + 'px';
+  S = Math.min(W / 64, H / 84);
+}
+window.addEventListener('resize', resize);
+resize();
 
-    <div id="mission-hud">
-        <div id="mission-title">MISSION 1</div>
-        <div id="mission-desc">Go to the Diner</div>
-    </div>
+/* ---------- math ---------- */
+const TAU  = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp  = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
 
-    <div id="controls">
-        <div id="joystick-base">
-            <div id="joystick-knob"></div>
-        </div>
-        <div id="actions">
-            <button class="btn btn-shoot" id="btn-shoot">SHOOT</button>
-            <button class="btn btn-enter" id="btn-enter">ENTER</button>
-            <button class="btn btn-brake" id="btn-brake">BRAKE</button>
-        </div>
-    </div>
+/* ---------- timeline ---------- */
+const TL = {
+  pantsStart: 9.2,
+  pantsEnd:  11.2,
+  zoomStart: 11.2,
+  zoomEnd:   13.8,
+  fadeStart: 13.8,
+  bedStart:  15.2
+};
 
-    <script src="game.js"></script>
+const CAPS = [
+  [1.0,  3.4,  "the door was already open"],
+  [3.6,  6.2,  "she didn't stop when she heard you"],
+  [6.4,  9.0,  "just looked back once. smiled"],
+  [9.5,  11.2, "pants hit the floor"],
+  [11.6, 13.6, "fuck. look at that"],
+  [15.6, 18.2, "the bed creaked when she climbed on"],
+  [18.4, 21.2, "you slid in slow, then not slow at all"],
+  [21.4, 24.4, "her cunt clenched every time you bottomed out"],
+  [24.6, 27.4, "you fucked her through the headboard"],
+  [27.6, 31.5, "her cum ran down your cock"]
+];
+
+/* ---------- palette ---------- */
+const SKIN    = '#d9a07a';
+const SKIN_D  = '#b17a56';
+const SKIN_L  = '#eec1a0';
+const HAIR    = '#1a1220';
+const DENIM   = '#312a3e';
+const DENIM_T = '#4a3d5c';
+
+/* ---------- primitives ---------- */
+function limb(x1, y1, x2, y2, w, col) {
+  g.strokeStyle = col;
+  g.lineWidth = w;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(x1, y1);
+  g.lineTo(x2, y2);
+  g.stroke();
+}
+
+function blob(x, y, rx, ry, rot, col) {
+  g.fillStyle = col;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, rot || 0, 0, TAU);
+  g.fill();
+}
+
+/* ---------- back view: twerk ---------- */
+function drawBack(t) {
+  const beat   = 9.6;
+  const ph     = t * beat;
+  const bounce = 0.5 - 0.5 * Math.cos(ph);
+  const hb     = 5.8 * bounce;             // hip drop
+  const sway   = 1.6 * Math.sin(ph * 0.5);
+  const hipY   = -6 + hb;
+  const shY    = -34 + hb * 0.62;
+  const tSw    = sway * 1.35;
+
+  /* floor shadow */
+  g.fillStyle = 'rgba(0,0,0,.55)';
+  g.beginPath();
+  g.ellipse(sway * 0.5, 35, 21, 4.2, 0, 0, TAU);
+  g.fill();
+
+  /* legs */
+  for (const s of [-1, 1]) {
+    const hx = s * 6.6 + sway, hy = hipY;
+    const fx = s * 8.6,        fy = 34;
+    const kx = (hx + fx) * 0.5 + s * 1.4;
+    const ky = (hy + fy) * 0.5 + hb * 0.18;
+    limb(hx, hy, kx, ky, 7.6, SKIN);
+    limb(kx, ky, fx, fy, 5.8, SKIN);
+    g.fillStyle = 'rgba(120,72,46,.20)';
+    g.beginPath(); g.ellipse(kx, ky, 3.6, 3.2, 0, 0, TAU); g.fill();
+  }
+
+  /* ass — two cheeks out of phase */
+  const j1 = 1 + 0.12 * Math.sin(ph);
+  const j2 = 1 + 0.12 * Math.sin(ph + Math.PI);
+  blob(-4.9 + sway, hipY - 1.4, 5.9 * j1, 5.5 * j1, -0.06, SKIN);
+  blob( 4.9 + sway, hipY - 1.4, 5.9 * j2, 5.5 * j2,  0.06, SKIN);
+
+  /* crease */
+  g.strokeStyle = 'rgba(118,66,44,.55)';
+  g.lineWidth = 1.0;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(sway, hipY - 5.4);
+  g.quadraticCurveTo(sway, hipY + 1.6, sway, hipY + 3.6);
+  g.stroke();
+
+  /* torso */
+  limb(sway,        hipY - 5.5, sway * 1.15, hipY - 16, 13.6, SKIN);
+  limb(sway * 1.15, hipY - 16,  tSw,         shY,       12.4, SKIN);
+  limb(tSw - 8.0,   shY + 1.2,  tSw + 8.0,   shY + 1.2, 5.4, SKIN_D);
+
+  /* arms down to knees */
+  for (const s of [-1, 1]) {
+    const shx = tSw + s * 8.0;
+    const shy = shY + 1.6;
+    const ex  = lerp(shx, s * 9.6, 0.55);
+    const ey  = lerp(shy, hipY - 2, 0.55);
+    const kx  = s * 9.0 + sway;
+    const ky  = (hipY + 34) * 0.5 + hb * 0.18;
+    limb(shx, shy, ex, ey, 4.6, SKIN);
+    limb(ex,  ey,  kx, ky - 1.5, 4.2, SKIN);
+  }
+
+  /* head — back of it, hair only */
+  const hx0 = tSw + 0.9 * Math.sin(ph * 0.5 + 1.2);
+  const hy0 = shY - 7.4;
+  limb(tSw, shY - 0.5, hx0, hy0 + 2.4, 5.0, SKIN_D);
+  blob(hx0, hy0, 6.3, 6.5, 0.05, HAIR);
+  blob(hx0 - 1.2, hy0 + 4.2, 3.4, 2.2, 0, SKIN_D);   /* nape */
+
+  return { sway, hipY };
+}
+
+/* ---------- pants layer ---------- */
+function drawPants(sway, hipY, prog) {
+  const a = 1 - smooth(clamp(prog * 1.35, 0, 1));
+  if (a <= 0.01) return;
+
+  g.save();
+  g.globalAlpha = a;
+  g.translate(0, 30 * smooth(prog));
+
+  /* waist block */
+  g.fillStyle = DENIM;
+  g.beginPath();
+  g.moveTo(sway - 8.4, hipY - 9);
+  g.lineTo(sway + 8.4, hipY - 9);
+  g.lineTo(sway + 7.4, hipY + 3.4);
+  g.lineTo(sway - 7.4, hipY + 3.4);
+  g.closePath();
+  g.fill();
+
+  for (const s of [-1, 1]) {
+    limb(s * 5.6 + sway, hipY + 1, s * 7.4 + sway, 18, 8.6, DENIM);
+    limb(s * 7.4 + sway, 18,       s * 8.6,        33, 7.4, DENIM);
+  }
+
+  /* waistband */
+  g.fillStyle = DENIM_T;
+  g.fillRect(sway - 8.6, hipY - 10, 17.2, 2.2);
+  g.restore();
+}
+
+/* ---------- bedroom ---------- */
+function drawBed(t) {
+  const bt   = t - TL.bedStart;
+  const beat = 6.2;
+  const p    = 0.5 - 0.5 * Math.cos(bt * beat);           /* thrust 0..1 */
+  const lag  = 0.5 - 0.5 * Math.cos(bt * beat - 0.6);     /* jiggle lag  */
+  const y0   = -2.4 * p;                                  /* body lift   */
+
+  /* sheets */
+  g.fillStyle = '#241a2e';
+  g.beginPath();
+  g.moveTo(-46, 46);
+  g.quadraticCurveTo(0, 18, 46, 46);
+  g.lineTo(46, 62);
+  g.lineTo(-46, 62);
+  g.closePath();
+  g.fill();
+
+  g.fillStyle = 'rgba(255,255,255,.035)';
+  g.beginPath(); g.ellipse(0, 26, 26, 12, 0, 0, TAU); g.fill();
+
+  /* legs — spread toward camera */
+  for (const s of [-1, 1]) {
+    limb(s * 12, 12 + y0, s * 22, 24 + y0, 8.4, SKIN);
+    limb(s * 22, 24 + y0, s * 31, 40 + y0, 6.6, SKIN);
+    blob(s * 31, 41 + y0, 4.6, 3.4, s * 0.25, SKIN_D);
+  }
+
+  /* hips / waist / chest */
+  limb(0, 14 + y0, 0, 2 + y0, 22, SKIN);
+  limb(0, 2 + y0,  0, -12 + y0, 17.5, SKIN);
+  limb(-10.5, -17 + y0, 10.5, -17 + y0, 5.2, SKIN_D);
+
+  /* breasts */
+  const bs = 1 + 0.09 * lag;
+  blob(-7.6, -7.5 + y0 - lag * 0.9, 6.1 * bs, 6.0 * bs, -0.12, SKIN);
+  blob( 7.6, -7.5 + y0 - lag * 0.9, 6.1 * bs, 6.0 * bs,  0.12, SKIN);
+  blob(-7.4, -6.6 + y0 - lag * 0.9, 1.5, 1.5, 0, '#9d5f52');
+  blob( 7.4, -6.6 + y0 - lag * 0.9, 1.5, 1.5, 0, '#9d5f52');
+
+  /* arms out, gripping sheets */
+  for (const s of [-1, 1]) {
+    limb(s * 10.5, -16 + y0, s * 19, -12 + y0, 5.0, SKIN);
+    limb(s * 19, -12 + y0,  s * 24, -4 + y0,  4.4, SKIN);
+    blob(s * 25, -2 + y0, 3.2, 2.6, s * 0.4, SKIN);
+  }
+
+  /* head + hair spread */
+  blob(0, -27 + y0, 9.0, 7.0, 0, HAIR);
+  blob(0, -26 + y0, 5.6, 6.2, 0, SKIN);
+  blob(-2.2, -28 + y0, 1.0, 1.2, 0, '#2a1a24');
+  blob( 2.2, -28 + y0, 1.0, 1.2, 0, '#2a1a24');
+
+  /* cunt */
+  blob(0, 15 + y0, 7.8, 9.4, 0, '#c98f6c');
+  blob(0, 17 + y0, 5.2, 7.4, 0, '#8d4a55');
+  blob(0, 18 + y0, 2.1, 5.6, 0, '#5f2632');
+  g.fillStyle = 'rgba(255,206,214,.34)';
+  g.beginPath(); g.ellipse(0, 12.5 + y0, 1.6, 2.8, 0, 0, TAU); g.fill();
+
+  /* your hands on her hips */
+  for (const s of [-1, 1]) {
+    blob(s * 13.4, 8 + y0, 4.4, 3.6, s * 0.35, SKIN_L);
+    blob(s * 14.6, 5.5 + y0, 1.6, 1.8, 0, SKIN);
+  }
+
+  /* cock — travels with the thrust */
+  const tipY  = 17 + y0 + 8.5 * (1 - p);
+  const baseY = 58;
+  limb(0, baseY, 0, tipY + 1, 6.6, '#c4885f');
+  g.strokeStyle = 'rgba(120,70,48,.45)';
+  g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(-1.8, baseY - 4); g.lineTo(-1.8, tipY + 6); g.stroke();
+  blob(0, tipY, 4.3, 5.1, 0, '#cf8f77');
+  blob(0, tipY - 1.4, 1.7, 1.4, 0, '#a9654f');
+
+  /* the wet sound of it */
+  if (p > 0.86) {
+    g.fillStyle = 'rgba(255,220,225,.16)';
+    g.beginPath(); g.ellipse(0, 19 + y0, 8.5, 3.2, 0, 0, TAU); g.fill();
+  }
+}
+
+/* ---------- captions ---------- */
+let lastCap = -2;
+function updateCaption(t) {
+  let idx = -1;
+  for (let i = 0; i < CAPS.length; i++) {
+    if (t >= CAPS[i][0] && t < CAPS[i][1]) { idx = i; break; }
+  }
+  if (idx === lastCap) return;
+  lastCap = idx;
+  if (idx < 0) { capEl.classList.remove('on'); }
+  else { capEl.textContent = CAPS[idx][2]; capEl.classList.add('on'); }
+}
+
+/* ---------- loop ---------- */
+const t0 = performance.now();
+
+function frame() {
+  const t = (performance.now() - t0) / 1000;
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#160d1e');
+  bg.addColorStop(1, '#060309');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  if (t < TL.bedStart) {
+    const z = 1 + 0.9 * smooth(seg(t, TL.zoomStart, TL.zoomEnd));
+
+    g.save();
+    g.translate(W / 2, H * 0.60);
+    g.scale(S * z, S * z);
+
+    /* warm pool of light */
+    const lg = g.createRadialGradient(0, -12, 4, 0, -12, 56);
+    lg.addColorStop(0, 'rgba(255,176,104,.13)');
+    lg.addColorStop(1, 'rgba(255,176,104,0)');
+    g.fillStyle = lg;
+    g.beginPath(); g.arc(0, -12, 56, 0, TAU); g.fill();
+
+    const st = drawBack(t);
+    drawPants(st.sway, st.hipY, seg(t, TL.pantsStart, TL.pantsEnd));
+
+    g.restore();
+  } else {
+    g.save();
+    g.translate(W / 2, H * 0.47);
+    g.scale(S * 1.18, S * 1.18);
+
+    const lg = g.createRadialGradient(0, -6, 6, 0, -6, 60);
+    lg.addColorStop(0, 'rgba(255,150,140,.10)');
+    lg.addColorStop(1, 'rgba(255,150,140,0)');
+    g.fillStyle = lg;
+    g.beginPath(); g.arc(0, -6, 60, 0, TAU); g.fill();
+
+    drawBed(t);
+    g.restore();
+  }
+
+  /* scene fade */
+  const fadeA = t < TL.bedStart
+    ? smooth(seg(t, TL.fadeStart, TL.bedStart))
+    : 1 - smooth(seg(t, TL.bedStart, TL.bedStart + 0.9));
+
+  if (fadeA > 0.001) {
+    g.fillStyle = `rgba(4,2,6,${fadeA})`;
+    g.fillRect(0, 0, W, H);
+  }
+
+  /* vignette */
+  const vg = g.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.32,
+                                    W / 2, H * 0.5, Math.max(W, H) * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,.62)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+
+  updateCaption(t);
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+})();
+</script>
 </body>
 </html>
