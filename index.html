@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
     <style>
-        /* Start Screen Specific Styles */
         #start-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
         #start-screen h1 { color: #ff0055; font-size: 60px; text-shadow: 0 0 20px #ff0055; margin-bottom: 10px; }
         #start-screen p { color: #00e5ff; font-size: 24px; margin-bottom: 40px; }
@@ -16,7 +15,6 @@
     </style>
 </head>
 <body>
-    <!-- TAP TO PLAY SCREEN -->
     <div id="start-screen">
         <h1>VICE STREETS</h1>
         <p>JJ IS BACK.</p>
@@ -36,7 +34,7 @@
             <span class="label">HEALTH</span>
             <div class="bar"><div id="health-fill"></div></div>
         </div>
-        <div class="hud-item">
+        <div class="hud-item" style="align-items: flex-end;">
             <span class="label">WANTED</span>
             <span id="wanted" class="value gold">☆☆☆☆☆</span>
         </div>
@@ -47,6 +45,7 @@
             <div id="joystick-knob"></div>
         </div>
         <div id="actions">
+            <button class="btn btn-shoot" id="btn-shoot">SHOOT</button>
             <button class="btn btn-enter" id="btn-enter">ENTER</button>
             <button class="btn btn-brake" id="btn-brake">BRAKE</button>
         </div>
@@ -54,4 +53,4 @@
 
     <script src="game.js"></script>
 </body>
-        </html>
+</html>
