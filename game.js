@@ -37,7 +37,7 @@ for (let y = 0; y < WORLD_HEIGHT / TILE_SIZE; y++) {
 
 // --- ENTITIES ---
 const player = {
-    x: 1550, y: 1550, radius: 15, speed: 5, angle: 0,
+    x: 1600, y: 1600, radius: 15, speed: 5, angle: 0,
     hp: 100, maxHp: 100, isDriving: false, activeVehicle: null
 };
 
@@ -328,7 +328,7 @@ function update(dt) {
 
 function die() {
     player.hp = player.maxHp;
-    player.x = 1550; player.y = 1550;
+    player.x = 1600; player.y = 1600;
     player.isDriving = false; player.activeVehicle = null;
     wantedLevel = 0; police = [];
     btnBrake.style.display = 'none'; btnEnter.innerText = 'ENTER';
