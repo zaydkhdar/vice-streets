@@ -1,288 +1,592 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#060309">
-<title>Room 14 — POV</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PH Player</title>
 <style>
-  body { margin: 0; overflow: hidden; background: #060309; touch-action: none; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-  #hud { position: fixed; left:0; right:0; bottom:8vh; text-align:center; color:#f6ecff;
-         font: 600 clamp(15px,4vw,20px)/1.4 ui-sans-serif, system-ui, sans-serif;
-         text-shadow: 0 2px 10px #000; opacity: 0; transition: opacity 0.5s; pointer-events: none; }
-  #hud.on { opacity: 1; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --ph-orange:#ff7f00;--ph-orange-dim:#e66d00;--bg:#0d0d0d;--panel:#1a1a1a;
+    --text:#fff;--muted:#aaa;--border:#333;--progress-bg:#2a2a2a;
+  }
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+  .header{background:#000;border-bottom:1px solid var(--border);padding:0 24px;height:56px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100}
+  .logo{font-weight:800;font-size:1.25rem;letter-spacing:-0.5px}
+  .logo span{color:var(--ph-orange)}
+  .main{flex:1;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
+  .player-wrap{width:100%;max-width:960px;background:var(--panel);border-radius:8px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,0.4);position:relative}
+  .video-area{position:relative;background:#000;aspect-ratio:16/9;overflow:hidden}
+  canvas,video{width:100%;height:100%;display:block;object-fit:contain}
+  .controls{position:absolute;bottom:0;left:0;right:0;padding:16px;background:linear-gradient(transparent,rgba(0,0,0,0.9));opacity:0;transition:opacity 0.2s;pointer-events:none}
+  .player-wrap:hover .controls,.controls:focus-within{opacity:1;pointer-events:auto}
+  .progress-wrap{height:4px;background:var(--progress-bg);border-radius:2px;cursor:pointer;position:relative;margin-bottom:12px}
+  .progress-bar{height:100%;background:var(--ph-orange);border-radius:2px;width:0%;transition:width 0.1s linear;position:relative}
+  .progress-bar::after{content:'';position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:12px;height:12px;background:var(--ph-orange);border-radius:50%;opacity:0;transition:opacity 0.15s}
+  .progress-wrap:hover .progress-bar::after{opacity:1}
+  .controls-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .btn{background:transparent;border:none;color:var(--text);cursor:pointer;padding:8px;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:0.875rem;transition:background 0.15s}
+  .btn:hover{background:rgba(255,255,255,0.1)}
+  .btn:focus-visible{outline:2px solid var(--ph-orange);outline-offset:2px}
+  .btn svg{width:20px;height:20px}
+  .time{font-size:0.75rem;color:var(--muted);font-variant-numeric:tabular-nums;min-width:4.5ch;text-align:right}
+  .time.current{text-align:left;min-width:4.5ch}
+  .spacer{flex:1}
+  .volume-wrap{position:relative;display:flex;align-items:center}
+  .volume-slider{width:0;opacity:0;transition:width 0.2s,opacity 0.2s;cursor:pointer;height:4px;background:var(--progress-bg);border-radius:2px;-webkit-appearance:none;appearance:none}
+  .volume-wrap:hover .volume-slider,.volume-slider:focus{width:80px;opacity:1}
+  .volume-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;background:var(--ph-orange);border-radius:50%;cursor:pointer}
+  .fullscreen-btn{margin-left:auto}
+  .info-panel{padding:20px 24px;border-top:1px solid var(--border)}
+  .title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px;flex-wrap:wrap}
+  .video-title{font-size:1.125rem;font-weight:600;line-height:1.3}
+  .meta{display:flex;gap:16px;color:var(--muted);font-size:0.875rem;flex-wrap:wrap}
+  .meta-item{display:flex;align-items:center;gap:6px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .action-btn{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 16px;border-radius:4px;font-size:0.875rem;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all 0.15s}
+  .action-btn:hover{border-color:var(--ph-orange);color:var(--ph-orange)}
+  .action-btn.liked{border-color:var(--ph-orange);color:var(--ph-orange)}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+  .tag{background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:4px 12px;border-radius:20px;font-size:0.75rem;transition:all 0.15s;cursor:pointer}
+  .tag:hover{border-color:var(--ph-orange);color:var(--ph-orange)}
+  .footer{padding:24px;text-align:center;color:var(--muted);font-size:0.75rem;border-top:1px solid var(--border);margin-top:auto}
+  @media (max-width:600px){
+    .header{padding:0 12px}
+    .main{padding:12px}
+    .controls{padding:12px;opacity:1;background:rgba(0,0,0,0.85)}
+    .volume-slider{width:60px;opacity:1}
+    .title-row{flex-direction:column;align-items:stretch}
+  }
+  .loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:var(--muted);font-size:0.875rem;display:flex;align-items:center;gap:8px}
+  .spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--ph-orange);border-radius:50%;animation:spin 0.8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .error{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);padding:24px;max-width:80%}
+  .error h3{color:var(--text);margin-bottom:8px}
 </style>
 </head>
 <body>
-<div id="hud"></div>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+<header class="header">
+  <div class="logo">PH<span>Player</span></div>
+</header>
+<main class="main">
+  <div class="player-wrap" id="playerWrap">
+    <div class="video-area" id="videoArea">
+      <canvas id="canvas" aria-hidden="true"></canvas>
+      <video id="video" playsinline preload="metadata" style="display:none" aria-label="Video player"></video>
+      <div class="loading" id="loading"><div class="spinner"></div>Loading...</div>
+      <div class="error" id="error" style="display:none" role="alert"><h3>Unable to load video</h3><p>Check the video source or try the canvas animation fallback.</p></div>
+      <div class="controls" id="controls" role="region" aria-label="Video controls">
+        <div class="progress-wrap" id="progressWrap" role="slider" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="controls-row">
+          <button class="btn" id="playPauseBtn" aria-label="Play" title="Play (Space)"><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
+          <span class="time current" id="currentTime">0:00</span>
+          <div class="spacer"></div>
+          <span class="time" id="duration">0:00</span>
+          <div class="volume-wrap">
+            <button class="btn" id="muteBtn" aria-label="Mute" title="Mute (M)"><svg id="volumeIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><svg id="muteIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3z"/></svg></button>
+            <input type="range" class="volume-slider" id="volumeSlider" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+          </div>
+          <button class="btn fullscreen-btn" id="fullscreenBtn" aria-label="Fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="info-panel">
+      <div class="title-row">
+        <h1 class="video-title" id="videoTitle">Canvas Animation Demo</h1>
+        <div class="actions">
+          <button class="action-btn" id="likeBtn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span id="likeCount">1.2K</span></button>
+          <button class="action-btn" id="dislikeBtn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>124</span></button>
+          <button class="action-btn" id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Share</span></button>
+          <button class="action-btn" id="downloadBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Download</span></button>
+        </div>
+      </div>
+      <div class="meta">
+        <span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span id="viewCount">847,291 views</span></span>
+        <span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span id="uploadDate">Uploaded November 28, 2026</span></span>
+        <span class="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span id="category">Animation · Demo</span></span>
+      </div>
+      <div class="tags" id="tags">
+        <span class="tag">canvas</span><span class="tag">animation</span><span class="tag">webgl</span><span class="tag">demo</span><span class="tag">ph-style</span>
+      </div>
+    </div>
+  </div>
+</main>
+<footer class="footer">PH Player v1.0 — Canvas fallback animation. Replace video src for real content.</footer>
+
+<script>
+// ===== CONFIG =====
+const CONFIG = {
+  videoSrc: '', // SET YOUR VIDEO URL HERE: 'video.mp4' or blob URL
+  posterSrc: '', // optional poster image
+  title: 'Canvas Animation Demo',
+  views: 847291,
+  likes: 1200,
+  dislikes: 124,
+  uploadDate: 'November 28, 2026',
+  category: 'Animation · Demo',
+  tags: ['canvas', 'animation', 'webgl', 'demo', 'ph-style'],
+  canvasAnimation: true // fallback animation when no video
+};
+
+// ===== STATE =====
+let isPlaying = false;
+let isMuted = false;
+let volume = 1;
+let currentTime = 0;
+let duration = 0;
+let animationId = null;
+let canvasCtx = null;
+let canvasW = 0, canvasH = 0;
+let particles = [];
+let mouseX = 0, mouseY = 0;
+let useVideo = false;
+
+// ===== DOM =====
+const playerWrap = document.getElementById('playerWrap');
+const videoArea = document.getElementById('videoArea');
+const canvas = document.getElementById('canvas');
+const video = document.getElementById('video');
+const loading = document.getElementById('loading');
+const errorEl = document.getElementById('error');
+const controls = document.getElementById('controls');
+const progressWrap = document.getElementById('progressWrap');
+const progressBar = document.getElementById('progressBar');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const playIcon = document.getElementById('playIcon');
+const pauseIcon = document.getElementById('pauseIcon');
+const currentTimeEl = document.getElementById('currentTime');
+const durationEl = document.getElementById('duration');
+const muteBtn = document.getElementById('muteBtn');
+const volumeIcon = document.getElementById('volumeIcon');
+const muteIcon = document.getElementById('muteIcon');
+const volumeSlider = document.getElementById('volumeSlider');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
+const likeBtn = document.getElementById('likeBtn');
+const dislikeBtn = document.getElementById('dislikeBtn');
+const shareBtn = document.getElementById('shareBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const videoTitle = document.getElementById('videoTitle');
+const viewCount = document.getElementById('viewCount');
+const likeCount = document.getElementById('likeCount');
+
+// ===== INIT =====
+function init() {
+  applyMeta();
+  setupCanvas();
+  setupVideo();
+  setupEvents();
+  animate();
+}
+
+function applyMeta() {
+  videoTitle.textContent = CONFIG.title;
+  viewCount.textContent = `${formatNumber(CONFIG.views)} views`;
+  likeCount.textContent = formatNumber(CONFIG.likes);
+  document.getElementById('uploadDate').textContent = `Uploaded ${CONFIG.uploadDate}`;
+  document.getElementById('category').textContent = CONFIG.category;
+  const tagsEl = document.getElementById('tags');
+  tagsEl.innerHTML = CONFIG.tags.map(t => `<span class="tag">${t}</span>`).join('');
+}
+
+function formatNumber(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+
+// ===== CANVAS ANIMATION =====
+function setupCanvas() {
+  canvasCtx = canvas.getContext('2d');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = e.clientX - rect.left;
+    mouseY = e.clientY - rect.top;
+  });
+  canvas.addEventListener('mouseleave', () => { mouseX = -100; mouseY = -100; });
+  initParticles();
+}
+
+function resizeCanvas() {
+  const rect = videoArea.getBoundingClientRect();
+  canvasW = rect.width;
+  canvasH = rect.height;
+  canvas.width = canvasW * devicePixelRatio;
+  canvas.height = canvasH * devicePixelRatio;
+  canvas.style.width = canvasW + 'px';
+  canvas.style.height = canvasH + 'px';
+  canvasCtx.scale(devicePixelRatio, devicePixelRatio);
+}
+
+function initParticles() {
+  particles = [];
+  const count = Math.min(120, Math.floor((canvasW * canvasH) / 15000));
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * canvasW,
+      y: Math.random() * canvasH,
+      vx: (Math.random() - 0.5) * 0.8,
+      vy: (Math.random() - 0.5) * 0.8,
+      r: Math.random() * 2.5 + 1,
+      hue: Math.random() * 30 + 15, // orange range
+      alpha: Math.random() * 0.5 + 0.2,
+      pulse: Math.random() * Math.PI * 2,
+      pulseSpeed: 0.01 + Math.random() * 0.02
+    });
   }
 }
-</script>
-<script type="module">
-import * as THREE from 'three';
 
-/* =========================================
-   SCENE & CAMERA SETUP
-   ========================================= */
-const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x060309, 0.04);
-
-// Camera is the player's eyes
-const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 50);
-camera.position.set(0, 1.4, 2.2); 
-
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
-
-/* =========================================
-   LIGHTING (Cinematic POV)
-   ========================================= */
-const ambient = new THREE.AmbientLight(0x201525, 1.0);
-scene.add(ambient);
-
-const keyLight = new THREE.DirectionalLight(0xffd6b4, 2.0);
-keyLight.position.set(1.5, 3, 2);
-keyLight.castShadow = true;
-scene.add(keyLight);
-
-const rimLight = new THREE.DirectionalLight(0xc4885f, 2.5);
-rimLight.position.set(-2, 1, -2); // Behind the subject
-scene.add(rimLight);
-
-// Soft point light to illuminate the face
-const faceLight = new THREE.PointLight(0xffbba4, 1.5, 4);
-faceLight.position.set(0, 1.4, 0.5);
-scene.add(faceLight);
-
-/* =========================================
-   MATERIALS
-   ========================================= */
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a07a, roughness: 0.4, metalness: 0.05 });
-const skinDark = new THREE.MeshStandardMaterial({ color: 0xa86f4e, roughness: 0.5 });
-const hairMat = new THREE.MeshStandardMaterial({ color: 0x180f1e, roughness: 0.9 });
-const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf2eae4, roughness: 0.1 });
-const irisMat = new THREE.MeshStandardMaterial({ color: 0x2c1a24, roughness: 0.1 });
-const lipMat = new THREE.MeshStandardMaterial({ color: 0xb25a66, roughness: 0.3 });
-const mouthIn = new THREE.MeshStandardMaterial({ color: 0x3c121c, roughness: 0.8 });
-const tongueMat = new THREE.MeshStandardMaterial({ color: 0xc46868, roughness: 0.4 });
-const shaftMat = new THREE.MeshStandardMaterial({ color: 0xd19571, roughness: 0.35 });
-
-/* =========================================
-   PHYSICS (3D Springs)
-   ========================================= */
-class Spring3D {
-  constructor(k, d) { this.k = k; this.d = d; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); }
-  impulse(x, y, z) { this.vel.x += x; this.vel.y += y; this.vel.z += z; }
-  update(dt) {
-    const ax = -this.pos.x * this.k - this.vel.x * this.d;
-    const ay = -this.pos.y * this.k - this.vel.y * this.d;
-    const az = -this.pos.z * this.k - this.vel.z * this.d;
-    this.vel.x += ax * dt; this.vel.y += ay * dt; this.vel.z += az * dt;
-    this.pos.x += this.vel.x * dt; this.pos.y += this.vel.y * dt; this.pos.z += this.vel.z * dt;
+function animate() {
+  if (!useVideo) {
+    drawCanvasFrame();
   }
+  animationId = requestAnimationFrame(animate);
 }
-const jiggleL = new Spring3D(400, 25);
-const jiggleR = new Spring3D(400, 25);
 
-/* =========================================
-   THE NPC (Subject)
-   ========================================= */
-const npc = new THREE.Group();
-npc.position.set(0, 1.1, 0); // Positioned in front of camera
-scene.add(npc);
-
-// 1. Torso (Lying back)
-const torsoGeo = new THREE.CylinderGeometry(0.42, 0.5, 1.1, 32);
-const torso = new THREE.Mesh(torsoGeo, skinMat);
-torso.rotation.x = -Math.PI / 2.2; // Angled towards the camera
-torso.position.set(0, 0, -0.4);
-torso.castShadow = true;
-npc.add(torso);
-
-// 2. Neck & Head (Looking up at player)
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.25, 16), skinDark);
-neck.position.set(0, 0.2, -0.85);
-neck.rotation.x = 0.4;
-npc.add(neck);
-
-const headGroup = new THREE.Group();
-headGroup.position.set(0, 0.3, -1.0);
-npc.add(headGroup);
-
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 32, 32), skinMat);
-head.scale.set(0.9, 1.05, 1);
-head.castShadow = true;
-headGroup.add(head);
-
-// Face Details
-// Eyes (Looking up)
-const eyeGeo = new THREE.SphereGeometry(0.06, 16, 16);
-const eyeL = new THREE.Mesh(eyeGeo, eyeWhite); eyeL.position.set(-0.11, 0.08, 0.27); headGroup.add(eyeL);
-const eyeR = new THREE.Mesh(eyeGeo, eyeWhite); eyeR.position.set( 0.11, 0.08, 0.27); headGroup.add(eyeR);
-
-const irisGeo = new THREE.SphereGeometry(0.03, 16, 16);
-const irisL = new THREE.Mesh(irisGeo, irisMat); irisL.position.set(-0.11, 0.10, 0.32); headGroup.add(irisL);
-const irisR = new THREE.Mesh(irisGeo, irisMat); irisR.position.set( 0.11, 0.10, 0.32); headGroup.add(irisR);
-
-// Nose
-const nose = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 16), skinMat);
-nose.rotation.x = Math.PI / 2;
-nose.position.set(0, 0.02, 0.32);
-headGroup.add(nose);
-
-// Mouth (Lips, inner mouth, tongue)
-const mouthGroup = new THREE.Group();
-mouthGroup.position.set(0, -0.08, 0.28);
-headGroup.add(mouthGroup);
-
-const lips = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 16, 32), lipMat);
-lips.scale.set(1, 0.6, 1);
-mouthGroup.add(lips);
-
-const mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 16), mouthIn);
-mouthInner.position.z = -0.02;
-mouthInner.scale.set(1, 0.5, 0.5);
-mouthGroup.add(mouthInner);
-
-const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), tongueMat);
-tongue.position.set(0, -0.01, -0.01);
-tongue.scale.set(1, 0.3, 1.2);
-mouthGroup.add(tongue);
-
-// Hair (Flowing back)
-const hairGeo = new THREE.SphereGeometry(0.34, 32, 32, 0, Math.PI * 2, 0, Math.PI / 1.7);
-const hair = new THREE.Mesh(hairGeo, hairMat);
-hair.position.y = 0.05;
-headGroup.add(hair);
-
-// Breasts (Targets for physics)
-const breastGeo = new THREE.SphereGeometry(0.17, 32, 32);
-const breastL = new THREE.Mesh(breastGeo, skinMat);
-breastL.position.set(-0.22, 0.15, -0.4);
-breastL.castShadow = true;
-npc.add(breastL);
-
-const breastR = new THREE.Mesh(breastGeo, skinMat);
-breastR.position.set(0.22, 0.15, -0.4);
-breastR.castShadow = true;
-npc.add(breastR);
-
-/* =========================================
-   PLAYER POV (Foreground)
-   ========================================= */
-const playerGroup = new THREE.Group();
-camera.add(playerGroup); // Attach POV elements to camera
-scene.add(camera);
-
-// Player Hands (Grabbing hips)
-const handGeo = new THREE.SphereGeometry(0.09, 16, 16);
-const handL = new THREE.Mesh(handGeo, skinMat);
-handL.position.set(-0.4, -0.2, -0.6);
-handL.scale.set(1, 1.2, 0.6);
-playerGroup.add(handL);
-
-const handR = new THREE.Mesh(handGeo, skinMat);
-handR.position.set(0.4, -0.2, -0.6);
-handR.scale.set(1, 1.2, 0.6);
-playerGroup.add(handR);
-
-// Player Shaft (Base anchored to camera, tip reaching forward)
-const shaftGeo = new THREE.CylinderGeometry(0.08, 0.09, 1.0, 32);
-const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-shaft.rotation.x = -Math.PI / 2; // Point forward along Z
-shaft.position.set(0, -0.25, -0.8);
-playerGroup.add(shaft);
-
-const glans = new THREE.Mesh(new THREE.SphereGeometry(0.09, 32, 32), shaftMat);
-glans.position.set(0, -0.25, -1.3);
-glans.scale.set(1, 1, 1.2);
-playerGroup.add(glans);
-
-/* =========================================
-   ANIMATION LOOP
-   ========================================= */
-let last = performance.now();
-let simT = 0;
-
-// HUD Captions
-const hud = document.getElementById('hud');
-const caps = [
-  [0.0, 3.0, "you slid in slow, then not slow at all"],
-  [3.2, 6.0, "her cunt clenched every time you bottomed out"],
-  [6.2, 9.0, "she's looking right at you"],
-  [9.2, 12.0, "you fucked her through the headboard"]
-];
-let lastCap = -1;
-
-function animate(now) {
-  const dt = Math.min((now - last) / 1000, 0.05);
-  last = now;
-  simT += dt;
+function drawCanvasFrame() {
+  const ctx = canvasCtx;
+  const w = canvasW, h = canvasH;
   
-  // Thrust rhythm (fast)
-  const p = 0.5 - 0.5 * Math.cos(simT * 6.5); 
-  const accel = Math.cos(simT * 6.5) * 10.0;
-  const thrustDist = p * 0.25; // Distance camera moves forward
-
-  // 1. Move Camera (Thrusting physics)
-  camera.position.z = 2.2 - thrustDist; 
-  // Camera shakes slightly on impact
-  camera.position.y = 1.4 + (p > 0.9 ? Math.sin(simT * 50) * 0.005 : 0); 
-
-  // 2. Move Player Shaft forward (Deepening into NPC)
-  shaft.position.z = -0.8 - thrustDist;
-  glans.position.z = -1.3 - thrustDist;
-
-  // 3. Apply Jiggle Physics based on thrust acceleration
-  jiggleL.impulse(0, -accel * 0.015, -accel * 0.005);
-  jiggleR.impulse(0, -accel * 0.015, -accel * 0.005);
-  jiggleL.update(dt);
-  jiggleR.update(dt);
-
-  breastL.position.set(-0.22, 0.15 + jiggleL.pos.y, -0.4 + jiggleL.pos.z);
-  breastR.position.set(0.22, 0.15 + jiggleR.pos.y, -0.4 + jiggleR.pos.z);
-
-  // 4. NPC Reactions
-  // Head bobs slightly
-  headGroup.position.y = 0.3 + Math.sin(simT * 6.5) * 0.01;
-  // Mouth opens slightly on thrust
-  mouthInner.scale.y = 0.5 + p * 0.2;
-  lips.position.y = -0.08 - p * 0.01;
-
-  // 5. Captions
-  let activeIdx = -1;
-  for(let i=0; i<caps.length; i++) {
-    if(simT >= caps[i][0] && simT < caps[i][1]) { activeIdx = i; break; }
+  // Dark background with subtle gradient
+  const grad = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w,h)/1.5);
+  grad.addColorStop(0, '#1a0a00');
+  grad.addColorStop(1, '#0d0500');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Grid lines
+  ctx.strokeStyle = 'rgba(255,127,0,0.03)';
+  ctx.lineWidth = 1;
+  const gridSize = 50;
+  for (let x = 0; x < w; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
   }
-  if(activeIdx !== lastCap) {
-    lastCap = activeIdx;
-    if(activeIdx >= 0) { hud.textContent = caps[activeIdx][2]; hud.classList.add('on'); }
-    else hud.classList.remove('on');
+  for (let y = 0; y < h; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
-
-  renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+  
+  // Particles with connections
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.pulse += p.pulseSpeed;
+    
+    // Bounce
+    if (p.x < p.r || p.x > w - p.r) p.vx *= -1;
+    if (p.y < p.r || p.y > h - p.r) p.vy *= -1;
+    p.x = Math.max(p.r, Math.min(w - p.r, p.x));
+    p.y = Math.max(p.r, Math.min(h - p.r, p.y));
+    
+    // Mouse attraction
+    const dx = mouseX - p.x;
+    const dy = mouseY - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 150 && dist > 0) {
+      const force = (150 - dist) / 150 * 0.02;
+      p.vx += dx / dist * force;
+      p.vy += dy / dist * force;
+    }
+    
+    // Draw particle
+    const alpha = p.alpha + Math.sin(p.pulse) * 0.15;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * (0.8 + Math.sin(p.pulse) * 0.2), 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 100%, 55%, ${alpha})`;
+    ctx.fill();
+    
+    // Glow
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
+    glow.addColorStop(0, `hsla(${p.hue}, 100%, 55%, ${alpha * 0.3})`);
+    glow.addColorStop(1, `hsla(${p.hue}, 100%, 55%, 0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(p.x - p.r * 4, p.y - p.r * 4, p.r * 8, p.r * 8);
+  });
+  
+  // Connections
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 100) {
+        const alpha = (1 - dist / 100) * 0.15;
+        ctx.strokeStyle = `rgba(255,127,0,${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+  
+  // Center logo pulse
+  const time = Date.now() / 1000;
+  const pulse = 1 + Math.sin(time * 2) * 0.15;
+  ctx.save();
+  ctx.translate(w/2, h/2);
+  ctx.scale(pulse, pulse);
+  ctx.font = 'bold 48px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,127,0,0.15)';
+  ctx.fillText('PH', 0, 0);
+  ctx.restore();
+  
+  // Subtitle
+  ctx.font = '14px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(170,170,170,0.6)';
+  ctx.fillText('Canvas Animation Fallback · Set CONFIG.videoSrc for video', w/2, h - 30);
 }
 
-requestAnimationFrame(animate);
+// ===== VIDEO SETUP =====
+function setupVideo() {
+  if (CONFIG.videoSrc) {
+    useVideo = true;
+    video.src = CONFIG.videoSrc;
+    video.poster = CONFIG.posterSrc || '';
+    video.style.display = 'block';
+    canvas.style.display = 'none';
+    
+    video.addEventListener('loadedmetadata', () => {
+      duration = video.duration;
+      durationEl.textContent = formatTime(duration);
+      progressWrap.setAttribute('aria-valuemax', 100);
+      loading.style.display = 'none';
+    });
+    
+    video.addEventListener('timeupdate', () => {
+      currentTime = video.currentTime;
+      updateProgress();
+    });
+    
+    video.addEventListener('ended', () => {
+      isPlaying = false;
+      updatePlayPauseUI();
+      video.currentTime = 0;
+    });
+    
+    video.addEventListener('error', () => {
+      loading.style.display = 'none';
+      errorEl.style.display = 'block';
+      useVideo = false;
+      video.style.display = 'none';
+      canvas.style.display = 'block';
+    });
+    
+    video.addEventListener('waiting', () => loading.style.display = 'flex');
+    video.addEventListener('canplay', () => loading.style.display = 'none');
+  } else {
+    loading.style.display = 'none';
+    duration = 100; // fake duration for canvas mode
+    durationEl.textContent = formatTime(duration);
+    progressWrap.setAttribute('aria-valuemax', 100);
+  }
+}
 
-/* =========================================
-   RESIZE
-   ========================================= */
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+// ===== EVENTS =====
+function setupEvents() {
+  // Play/Pause
+  playPauseBtn.addEventListener('click', togglePlay);
+  videoArea.addEventListener('click', e => {
+    if (e.target === videoArea || e.target === canvas || e.target === video) togglePlay();
+  });
+  
+  // Progress bar
+  progressWrap.addEventListener('click', seek);
+  progressWrap.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') seekRelative(-5);
+    else if (e.key === 'ArrowRight') seekRelative(5);
+  });
+  
+  // Volume
+  muteBtn.addEventListener('click', toggleMute);
+  volumeSlider.addEventListener('input', e => setVolume(e.target.value));
+  
+  // Fullscreen
+  fullscreenBtn.addEventListener('click', toggleFullscreen);
+  
+  // Keyboard
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    switch (e.code) {
+      case 'Space': e.preventDefault(); togglePlay(); break;
+      case 'ArrowLeft': e.preventDefault(); seekRelative(-10); break;
+      case 'ArrowRight': e.preventDefault(); seekRelative(10); break;
+      case 'ArrowUp': e.preventDefault(); setVolume(Math.min(1, volume + 0.1)); break;
+      case 'ArrowDown': e.preventDefault(); setVolume(Math.max(0, volume - 0.1)); break;
+      case 'KeyM': toggleMute(); break;
+      case 'KeyF': toggleFullscreen(); break;
+    }
+  });
+  
+  // Actions
+  likeBtn.addEventListener('click', () => toggleLike(likeBtn, 'liked'));
+  dislikeBtn.addEventListener('click', () => toggleLike(dislikeBtn, 'disliked'));
+  shareBtn.addEventListener('click', shareVideo);
+  downloadBtn.addEventListener('click', downloadVideo);
+  
+  // Resize
+  window.addEventListener('resize', () => {
+    if (useVideo) return;
+    resizeCanvas();
+    initParticles();
+  });
+}
+
+// ===== CONTROLS =====
+function togglePlay() {
+  if (useVideo) {
+    if (video.paused) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+    isPlaying = !video.paused;
+  } else {
+    isPlaying = !isPlaying;
+  }
+  updatePlayPauseUI();
+}
+
+function updatePlayPauseUI() {
+  if (isPlaying) {
+    playIcon.style.display = 'none';
+    pauseIcon.style.display = 'block';
+    playPauseBtn.setAttribute('aria-label', 'Pause');
+  } else {
+    playIcon.style.display = 'block';
+    pauseIcon.style.display = 'none';
+    playPauseBtn.setAttribute('aria-label', 'Play');
+  }
+}
+
+function updateProgress() {
+  const pct = duration ? (currentTime / duration) * 100 : 0;
+  progressBar.style.width = `${pct}%`;
+  progressWrap.setAttribute('aria-valuenow', Math.round(pct));
+  currentTimeEl.textContent = formatTime(currentTime);
+}
+
+function seek(e) {
+  const rect = progressWrap.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  if (useVideo) {
+    video.currentTime = pct * duration;
+  } else {
+    currentTime = pct * duration;
+    updateProgress();
+  }
+}
+
+function seekRelative(seconds) {
+  if (useVideo) {
+    video.currentTime = Math.max(0, Math.min(duration, video.currentTime + seconds));
+  } else {
+    currentTime = Math.max(0, Math.min(duration, currentTime + seconds));
+    updateProgress();
+  }
+}
+
+function toggleMute() {
+  if (useVideo) {
+    video.muted = !video.muted;
+    isMuted = video.muted;
+  } else {
+    isMuted = !isMuted;
+  }
+  updateMuteUI();
+}
+
+function updateMuteUI() {
+  if (isMuted || volume === 0) {
+    volumeIcon.style.display = 'none';
+    muteIcon.style.display = 'block';
+    muteBtn.setAttribute('aria-label', 'Unmute');
+  } else {
+    volumeIcon.style.display = 'block';
+    muteIcon.style.display = 'none';
+    muteBtn.setAttribute('aria-label', 'Mute');
+  }
+  volumeSlider.value = volume;
+}
+
+function setVolume(v) {
+  volume = parseFloat(v);
+  if (useVideo) video.volume = volume;
+  if (volume === 0) isMuted = true;
+  else if (isMuted && volume > 0) isMuted = false;
+  updateMuteUI();
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    playerWrap.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const fs = document.fullscreenElement === playerWrap;
+  fullscreenBtn.setAttribute('aria-label', fs ? 'Exit fullscreen' : 'Fullscreen');
+  fullscreenBtn.innerHTML = fs 
+    ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>';
 });
+
+function toggleLike(btn, type) {
+  const pressed = btn.getAttribute('aria-pressed') === 'true';
+  btn.setAttribute('aria-pressed', !pressed);
+  btn.classList.toggle(type);
+  
+  // Update count for like
+  if (type === 'liked') {
+    let count = parseInt(likeCount.textContent.replace(/[KM]/, '')) * (likeCount.textContent.includes('K') ? 1000 : likeCount.textContent.includes('M') ? 1e6 : 1);
+    count += pressed ? -1 : 1;
+    likeCount.textContent = formatNumber(count);
+  }
+}
+
+async function shareVideo() {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: CONFIG.title, url: window.location.href });
+    } catch (e) {}
+  } else {
+    navigator.clipboard.writeText(window.location.href);
+    alert('Link copied to clipboard');
+  }
+}
+
+function downloadVideo() {
+  if (CONFIG.videoSrc) {
+    const a = document.createElement('a');
+    a.href = CONFIG.videoSrc;
+    a.download = CONFIG.title.replace(/[^a-z0-9]/gi, '_') + '.mp4';
+    a.click();
+  } else {
+    // Save canvas as image
+    const link = document.createElement('a');
+    link.download = 'ph-canvas-frame.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+}
+
+function formatTime(sec) {
+  if (!isFinite(sec)) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// ===== START =====
+init();
 </script>
 </body>
-</html>
+        </html>
