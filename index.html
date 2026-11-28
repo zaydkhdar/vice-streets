@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Vice Streets 2D</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="hud">
+        <div class="hud-item">
+            <span class="label">CASH</span>
+            <span id="money" class="value green">$0</span>
+        </div>
+        <div class="hud-item">
+            <span class="label">HEALTH</span>
+            <div class="bar"><div id="health-fill"></div></div>
+        </div>
+        <div class="hud-item">
+            <span class="label">WANTED</span>
+            <span id="wanted" class="value gold">☆☆☆☆☆</span>
+        </div>
+    </div>
+
+    <div id="controls">
+        <div id="joystick-base">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="actions">
+            <button class="btn btn-enter" id="btn-enter">ENTER</button>
+            <button class="btn btn-brake" id="btn-brake">BRAKE</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
