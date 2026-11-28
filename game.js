@@ -1,13 +1,38 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+// --- FULLSCREEN & START LOGIC ---
+document.getElementById('start-btn').addEventListener('click', async () => {
+    try {
+        // 1. Go Fullscreen
+        if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+        }
+        // 2. Try to lock orientation to landscape (Android only)
+        if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock('landscape');
+        }
+    } catch (err) {
+        console.log("Fullscreen/Orientation lock failed (iOS doesn't support it).");
+    }
+    
+    // 3. Hide screen and start game
+    document.getElementById('start-screen').style.display = 'none';
+    
+    // Initialize game dimensions
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    
+    // Start the loop
+    requestAnimationFrame(loop);
+});
+
 let W, H;
 function resize() {
     W = canvas.width = window.innerWidth;
     H = canvas.height = window.innerHeight;
 }
 window.addEventListener('resize', resize);
-resize();
 
 // --- WORLD DATA ---
 const TILE_SIZE = 100;
@@ -26,15 +51,10 @@ for (let y = 0; y < WORLD_HEIGHT / TILE_SIZE; y++) {
 
 // --- ENTITIES ---
 const player = {
-    x: 1550, // Spawns dead center in the road
-    y: 1550,
-    radius: 15,
-    speed: 5,
-    angle: 0,
-    hp: 100,
-    maxHp: 100,
-    isDriving: false,
-    activeVehicle: null
+    x: 1550, y: 1550,
+    radius: 15, speed: 5, angle: 0,
+    hp: 100, maxHp: 100,
+    isDriving: false, activeVehicle: null
 };
 
 const cars = [
@@ -42,7 +62,6 @@ const cars = [
     { x: 1550, y: 1300, w: 40, h: 20, angle: Math.PI/2, speed: 0, color: '#00e5ff' }
 ];
 
-// --- CAMERA ---
 const camera = { x: 0, y: 0 };
 
 // --- INPUT ---
@@ -69,7 +88,7 @@ window.addEventListener('touchmove', (e) => {
     let dx = touch.clientX - joyStart.x;
     let dy = touch.clientY - joyStart.y;
     let dist = Math.hypot(dx, dy);
-    let maxDist = 50; // Maximum distance the knob can move
+    let maxDist = 50; 
     
     if (dist > maxDist) { dx = (dx/dist)*maxDist; dy = (dy/dist)*maxDist; }
     
@@ -91,7 +110,6 @@ btnBrake.addEventListener('touchend', (e) => { e.preventDefault(); isBraking = f
 function toggleCar() {
     if (player.isDriving) {
         player.isDriving = false;
-        // Step out of the car to the side
         player.x = player.activeVehicle.x + Math.cos(player.activeVehicle.angle + Math.PI/2) * 40;
         player.y = player.activeVehicle.y + Math.sin(player.activeVehicle.angle + Math.PI/2) * 40;
         player.activeVehicle = null;
@@ -100,15 +118,10 @@ function toggleCar() {
     } else {
         let nearestCar = null;
         let minDist = 70;
-        
         for (let c of cars) {
             let d = Math.hypot(c.x - player.x, c.y - player.y);
-            if (d < minDist) {
-                minDist = d;
-                nearestCar = c;
-            }
+            if (d < minDist) { minDist = d; nearestCar = c; }
         }
-        
         if (nearestCar) {
             player.isDriving = true;
             player.activeVehicle = nearestCar;
@@ -120,10 +133,8 @@ function toggleCar() {
 
 function isColliding(x, y, radius) {
     if (x < radius || x > WORLD_WIDTH - radius || y < radius || y > WORLD_HEIGHT - radius) return true;
-    
     let checkX = Math.floor(x / TILE_SIZE);
     let checkY = Math.floor(y / TILE_SIZE);
-    
     for (let i = -1; i <= 1; i++) {
         for (let j = -1; j <= 1; j++) {
             if (map[checkY + j] && map[checkY + j][checkX + i] === 1) {
@@ -133,10 +144,7 @@ function isColliding(x, y, radius) {
                 let closestY = Math.max(by, Math.min(y, by + TILE_SIZE));
                 let distX = x - closestX;
                 let distY = y - closestY;
-                // Use slightly smaller radius for buildings to make it feel smoother
-                if ((distX * distX + distY * distY) < (radius * 0.8) * (radius * 0.8)) {
-                    return true;
-                }
+                if ((distX * distX + distY * distY) < (radius * 0.8) * (radius * 0.8)) return true;
             }
         }
     }
@@ -144,41 +152,42 @@ function isColliding(x, y, radius) {
 }
 
 // --- UPDATE ---
-function update() {
+function update(dt) {
     if (player.isDriving) {
         let car = player.activeVehicle;
-        let accel = 0.25;
-        let maxSpeed = 14;
-        let friction = 0.05;
+        let joyMagnitude = Math.hypot(joyMove.x, joyMove.y);
         
-        if (joyMove.y < -0.3) car.speed += accel;
-        else if (joyMove.y > 0.3) car.speed -= accel * 1.5;
-        else car.speed *= (1 - friction);
-        
-        if (isBraking) car.speed *= 0.85;
-        
-        car.speed = Math.max(-6, Math.min(maxSpeed, car.speed));
-        
-        if (Math.abs(car.speed) > 0.5) {
-            let steerSpeed = 0.04 * (car.speed / maxSpeed);
-            car.angle += joyMove.x * steerSpeed;
+        if (joyMagnitude > 0.1) {
+            let targetAngle = Math.atan2(joyMove.y, joyMove.x);
+            let angleDiff = targetAngle - car.angle;
+            
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            
+            car.angle += angleDiff * 0.1 * (dt / 16);
+            car.speed += 0.15 * (dt / 16);
+        } else {
+            car.speed *= 0.95;
         }
         
-        let nextX = car.x + Math.cos(car.angle) * car.speed;
-        let nextY = car.y + Math.sin(car.angle) * car.speed;
+        if (isBraking) car.speed *= 0.85;
+        car.speed = Math.max(-2, Math.min(6, car.speed));
+        
+        let nextX = car.x + Math.cos(car.angle) * car.speed * (dt / 16);
+        let nextY = car.y + Math.sin(car.angle) * car.speed * (dt / 16);
         
         if (!isColliding(nextX, nextY, 35)) {
             car.x = nextX;
             car.y = nextY;
         } else {
-            car.speed *= -0.2;
+            car.speed *= -0.3; 
         }
         
         player.x = car.x;
         player.y = car.y;
     } else {
-        let dx = joyMove.x * player.speed;
-        let dy = joyMove.y * player.speed;
+        let dx = joyMove.x * player.speed * (dt / 16);
+        let dy = joyMove.y * player.speed * (dt / 16);
         
         if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
             player.angle = Math.atan2(dy, dx);
@@ -190,11 +199,10 @@ function update() {
         }
     }
 
-    // Camera Follow (with slight smoothing)
     let targetCamX = player.x - W / 2;
     let targetCamY = player.y - H / 2;
-    camera.x += (targetCamX - camera.x) * 0.1;
-    camera.y += (targetCamY - camera.y) * 0.1;
+    camera.x += (targetCamX - camera.x) * 0.1 * (dt / 16);
+    camera.y += (targetCamY - camera.y) * 0.1 * (dt / 16);
 }
 
 // --- DRAW ---
@@ -205,7 +213,6 @@ function draw() {
     ctx.save();
     ctx.translate(-Math.floor(camera.x), -Math.floor(camera.y));
     
-    // Draw Map
     for (let y = 0; y < map.length; y++) {
         for (let x = 0; x < map[y].length; x++) {
             let px = x * TILE_SIZE;
@@ -220,11 +227,10 @@ function draw() {
             } else {
                 ctx.fillStyle = '#1a1a24';
                 ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-                ctx.strokeStyle = 'var(--neon-pink)';
+                ctx.strokeStyle = '#ff0055';
                 ctx.lineWidth = 2;
                 ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
                 
-                // Windows
                 ctx.fillStyle = 'rgba(0, 229, 255, 0.1)';
                 ctx.fillRect(px + 20, py + 20, 20, 20);
                 ctx.fillRect(px + 60, py + 60, 20, 20);
@@ -232,7 +238,6 @@ function draw() {
         }
     }
     
-    // Draw Cars
     cars.forEach(car => {
         ctx.save();
         ctx.translate(car.x, car.y);
@@ -250,7 +255,6 @@ function draw() {
         ctx.restore();
     });
 
-    // Draw Player
     if (!player.isDriving) {
         ctx.save();
         ctx.translate(player.x, player.y);
@@ -272,10 +276,15 @@ function draw() {
     ctx.restore();
 }
 
-function loop() {
-    update();
+let lastTime = performance.now();
+
+function loop(currentTime) {
+    let dt = currentTime - lastTime;
+    lastTime = currentTime;
+    
+    if (dt > 100) dt = 100;
+    
+    update(dt);
     draw();
     requestAnimationFrame(loop);
-}
-
-loop();
+        }
