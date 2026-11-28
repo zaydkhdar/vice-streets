@@ -37,7 +37,7 @@ const WORLD_WIDTH = 4000;
 const WORLD_HEIGHT = 4000;
 const map = [];
 
-// Generate city grid (4x4 blocks)
+// Generate city grid (4x4 blocks: 2 road, 2 building)
 for (let y = 0; y < WORLD_HEIGHT / TILE_SIZE; y++) {
     let row = [];
     for (let x = 0; x < WORLD_WIDTH / TILE_SIZE; x++) {
@@ -52,11 +52,11 @@ for (let y = 0; y < WORLD_HEIGHT / TILE_SIZE; y++) {
 
 // --- ENTITIES ---
 const player = {
-    x: 1650, y: 1650, radius: 15, speed: 3.5,
+    x: 1650, y: 1650, radius: 15, speed: 4.2,
     angle: 0, aimAngle: 0,
     hp: 100, maxHp: 100,
     isDriving: false, activeVehicle: null,
-    fireRate: 300, lastShot: 0, damage: 20
+    fireRate: 200, lastShot: 0, damage: 25
 };
 
 let cars = [];
@@ -82,7 +82,7 @@ const missions = [
         target: { x: 800, y: 2800 },
         spawnEnemies: 0,
         reward: 800,
-        complete: () => player.isDriving && player.activeVehicle.color === '#00e5ff' && checkDistance(800, 2800, 200)
+        complete: () => player.isDriving && player.activeVehicle && player.activeVehicle.color === '#00e5ff' && checkDistance(800, 2800, 200)
     },
     {
         title: "MISSION 3: The Cleanup",
@@ -90,7 +90,7 @@ const missions = [
         target: { x: 3200, y: 3200 },
         spawnEnemies: 5,
         reward: 1200,
-        complete: () => enemies.length === 0 && checkDistance(3200, 3200, 150)
+        complete: () => enemies.length === 0 && checkDistance(3200, 3200, 200)
     },
     {
         title: "MISSION 4: Heat",
@@ -166,9 +166,16 @@ function startMission(index) {
         return;
     }
     
+    // CLEAR PREVIOUS ENTITIES
+    enemies = [];
+    police = [];
+    bullets = [];
+    particles = [];
+    
     gameState.missionIndex = index;
     gameState.missionData = missions[index];
     gameState.time = 0;
+    gameState.wantedLevel = 0;
     
     document.getElementById('mission-title').innerText = gameState.missionData.title;
     document.getElementById('mission-desc').innerText = gameState.missionData.desc;
@@ -180,12 +187,13 @@ function startMission(index) {
         for (let i = 0; i < gameState.missionData.spawnEnemies; i++) {
             let isBoss = gameState.missionIndex === 4 || gameState.missionIndex === 8;
             spawnEnemy(
-                gameState.missionData.target.x + (Math.random() - 0.5) * 300,
-                gameState.missionData.target.y + (Math.random() - 0.5) * 300,
+                gameState.missionData.target.x + (Math.random() - 0.5) * 400,
+                gameState.missionData.target.y + (Math.random() - 0.5) * 400,
                 isBoss
             );
         }
     }
+    updateHUD();
 }
 
 function completeMission() {
@@ -207,6 +215,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     gameState.active = true;
     
     // Initial setup
+    cars = [];
     cars.push({ x: 1800, y: 1650, w: 50, h: 25, angle: 0, speed: 0, color: '#ff0055' });
     cars.push({ x: 800, y: 2800, w: 50, h: 25, angle: Math.PI/2, speed: 0, color: '#00e5ff' }); // Mission 2 target
     
@@ -238,15 +247,20 @@ window.addEventListener('touchmove', (e) => {
 window.addEventListener('touchend', () => { 
     joyActive = false; joyMove = { x: 0, y: 0 }; 
     joyKnob.style.transform = `translate(0px, 0px)`; 
+    isShooting = false; // Fix: Reset shooting on finger lift
+    isBraking = false;  // Fix: Reset braking on finger lift
 });
 
-btnEnter.addEventListener('touchstart', (e) => { e.preventDefault(); toggleCar(); });
-btnBrake.addEventListener('touchstart', (e) => { e.preventDefault(); isBraking = true; });
-btnBrake.addEventListener('touchend', (e) => { e.preventDefault(); isBraking = false; });
-
-// INDEPENDENT SHOOTING (Hold to fire)
+// Fix: Ensure inputs don't stick if finger slides off button
 btnShoot.addEventListener('touchstart', (e) => { e.preventDefault(); isShooting = true; });
 btnShoot.addEventListener('touchend', (e) => { e.preventDefault(); isShooting = false; });
+btnShoot.addEventListener('touchcancel', (e) => { e.preventDefault(); isShooting = false; });
+
+btnBrake.addEventListener('touchstart', (e) => { e.preventDefault(); isBraking = true; });
+btnBrake.addEventListener('touchend', (e) => { e.preventDefault(); isBraking = false; });
+btnBrake.addEventListener('touchcancel', (e) => { e.preventDefault(); isBraking = false; });
+
+btnEnter.addEventListener('touchstart', (e) => { e.preventDefault(); toggleCar(); });
 
 // --- LOGIC SYSTEMS ---
 function toggleCar() {
@@ -256,7 +270,7 @@ function toggleCar() {
         player.y = player.activeVehicle.y + Math.sin(player.activeVehicle.angle + Math.PI/2) * 50;
         player.activeVehicle = null; btnBrake.style.display = 'none'; btnEnter.innerText = 'ENTER';
     } else {
-        let nearestCar = null; let minDist = 90;
+        let nearestCar = null; let minDist = 100; // Bigger entry radius
         for (let c of cars) { 
             let d = Math.hypot(c.x - player.x, c.y - player.y); 
             if (d < minDist) { minDist = d; nearestCar = c; } 
@@ -270,8 +284,8 @@ function toggleCar() {
 
 function spawnEnemy(x, y, isBoss) {
     enemies.push({
-        x: x, y: y, radius: isBoss ? 20 : 12, 
-        hp: isBoss ? 500 : 50, speed: isBoss ? 2 : 3,
+        x: x, y: y, radius: isBoss ? 25 : 12, 
+        hp: isBoss ? 500 : 50, speed: isBoss ? 2.5 : 3.5,
         lastShot: 0, isBoss: isBoss, color: isBoss ? '#9d00ff' : '#ff0000'
     });
 }
@@ -279,9 +293,9 @@ function spawnEnemy(x, y, isBoss) {
 function fireWeapon() {
     if (Date.now() - player.lastShot < player.fireRate) return;
     
-    // Auto-Aim: Find nearest target (enemy or police)
+    // Auto-Aim: Find nearest target
     let closestTarget = null;
-    let minDist = 400; // Range
+    let minDist = 500; // Long range
     
     enemies.forEach(e => {
         let d = Math.hypot(e.x - player.x, e.y - player.y);
@@ -292,22 +306,26 @@ function fireWeapon() {
         if (d < minDist) { minDist = d; closestTarget = p; }
     });
 
+    // Fix: Shoot in facing direction if no target
     if (closestTarget) {
-        player.lastShot = Date.now();
         player.aimAngle = Math.atan2(closestTarget.y - player.y, closestTarget.x - player.x);
-        
-        bullets.push({ 
-            x: player.x + Math.cos(player.aimAngle) * 25, 
-            y: player.y + Math.sin(player.aimAngle) * 25, 
-            vx: Math.cos(player.aimAngle) * 20, 
-            vy: Math.sin(player.aimAngle) * 20, 
-            life: 40, enemy: false, damage: player.damage
-        });
-        
-        // Visuals
-        particles.push({ x: player.x + Math.cos(player.aimAngle)*30, y: player.y + Math.sin(player.aimAngle)*30, vx: 0, vy: 0, life: 0.2, color: '#ffcc00', size: 15 });
-        body.classList.remove('shake'); void body.offsetWidth; body.classList.add('shake');
+    } else {
+        player.aimAngle = player.angle; 
     }
+
+    player.lastShot = Date.now();
+    
+    bullets.push({ 
+        x: player.x + Math.cos(player.aimAngle) * 25, 
+        y: player.y + Math.sin(player.aimAngle) * 25, 
+        vx: Math.cos(player.aimAngle) * 22, 
+        vy: Math.sin(player.aimAngle) * 22, 
+        life: 45, enemy: false, damage: player.damage
+    });
+    
+    // Visuals
+    particles.push({ x: player.x + Math.cos(player.aimAngle)*30, y: player.y + Math.sin(player.aimAngle)*30, vx: 0, vy: 0, life: 0.2, color: '#ffcc00', size: 15 });
+    body.classList.remove('shake'); void body.offsetWidth; body.classList.add('shake');
 }
 
 // --- COLLISION & MATH ---
@@ -383,14 +401,12 @@ function update(dt) {
     enemies.forEach(e => {
         let dx = player.x - e.x; let dy = player.y - e.y; let dist = Math.hypot(dx, dy);
         
-        // Move towards player
         if (dist > 100) {
             let angle = Math.atan2(dy, dx);
             let nextX = e.x + Math.cos(angle) * e.speed * (dt / 16);
             let nextY = e.y + Math.sin(angle) * e.speed * (dt / 16);
             if (!isColliding(nextX, nextY, e.radius)) { e.x = nextX; e.y = nextY; }
         } else {
-            // Shoot
             if (Date.now() - e.lastShot > (e.isBoss ? 400 : 1000)) {
                 e.lastShot = Date.now();
                 let angle = Math.atan2(dy, dx);
@@ -404,7 +420,6 @@ function update(dt) {
         let b = bullets[i]; b.x += b.vx * (dt / 16); b.y += b.vy * (dt / 16); b.life--;
         let hit = false;
         
-        // Hit Enemies
         if (!b.enemy) {
             for (let j = enemies.length - 1; j >= 0; j--) {
                 let e = enemies[j];
@@ -416,7 +431,6 @@ function update(dt) {
                 }
             }
         } else {
-            // Hit Player
             if (Math.hypot(b.x - player.x, b.y - player.y) < player.radius + 10) {
                 player.hp -= b.damage; hit = true;
                 particles.push({ x: b.x, y: b.y, vx: (Math.random()-0.5)*5, vy: (Math.random()-0.5)*5, life: 1, color: '#ff0055', size: 3 });
@@ -433,7 +447,7 @@ function update(dt) {
     // 6. Police AI
     if (gameState.wantedLevel > 0) {
         if (Math.random() < 0.01 * gameState.wantedLevel && police.length < gameState.wantedLevel * 3) {
-            police.push({ x: player.x + (Math.random()>0.5?800:-800), y: player.y + (Math.random()>0.5?800:-800), hp: 50, speed: 4, lastShot: 0 });
+            police.push({ x: player.x + (Math.random()>0.5?800:-800), y: player.y + (Math.random()>0.5?800:-800), hp: 50, speed: 4.5, lastShot: 0 });
         }
     }
 
@@ -466,18 +480,18 @@ function update(dt) {
 }
 
 function die() {
-    player.hp = player.maxHp; player.x = 1650; player.y = 1650;
+    // Fix: Reset mission instead of alerting (alerts freeze the loop)
+    player.hp = player.maxHp; 
+    player.x = 1650; player.y = 1650;
     player.isDriving = false; player.activeVehicle = null;
-    gameState.wantedLevel = 0; police = []; enemies = [];
     btnBrake.style.display = 'none'; btnEnter.innerText = 'ENTER';
-    updateHUD(); 
-    alert("WASTED! You lost your mission progress.");
-    startMission(gameState.missionIndex); // Restart current mission
+    
+    // Restart current mission
+    startMission(gameState.missionIndex);
 }
 
 // --- RENDER LOOP ---
 function draw() {
-    // Sunset Sky
     let grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, '#2b0f1c'); grad.addColorStop(0.5, '#4a1c0f'); grad.addColorStop(1, '#0a0a0f');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
@@ -526,6 +540,12 @@ function draw() {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(e.x + 3, e.y + 3, e.radius, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = e.color; ctx.shadowBlur = 10; ctx.shadowColor = e.color;
         ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI*2); ctx.fill();
+        
+        // Draw HP bar for boss
+        if (e.isBoss) {
+            ctx.fillStyle = '#333'; ctx.fillRect(e.x - 25, e.y - 35, 50, 6);
+            ctx.fillStyle = '#ff0000'; ctx.fillRect(e.x - 25, e.y - 35, 50 * (e.hp/500), 6);
+        }
     });
 
     police.forEach(p => {
@@ -545,17 +565,19 @@ function draw() {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(player.x + 4, player.y + 4, player.radius, 0, Math.PI*2); ctx.fill();
         ctx.save(); ctx.translate(player.x, player.y); 
         
-        // Draw Aim Direction
+        // Draw Body first (Rotates with movement)
+        ctx.rotate(player.angle);
+        ctx.fillStyle = '#00ff66'; ctx.shadowBlur = 15; ctx.shadowColor = '#00ff66';
+        ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
+        ctx.rotate(-player.angle); // Reset rotation
+        
+        // Draw Aim Direction (Rotates with aimAngle)
         ctx.rotate(player.aimAngle);
         ctx.fillStyle = '#fff'; ctx.fillRect(0, -4, player.radius + 8, 8);
         if (Date.now() - player.lastShot < 50) {
             ctx.fillStyle = '#ffcc00'; ctx.beginPath(); ctx.moveTo(player.radius + 5, -10); ctx.lineTo(player.radius + 30, 0); ctx.lineTo(player.radius + 5, 10); ctx.fill();
         }
         
-        // Draw Body
-        ctx.rotate(-player.aimAngle + player.angle);
-        ctx.fillStyle = '#00ff66'; ctx.shadowBlur = 15; ctx.shadowColor = '#00ff66';
-        ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
         ctx.restore();
     }
 
@@ -574,4 +596,4 @@ function loop(currentTime) {
     update(dt); 
     draw();
     requestAnimationFrame(loop);
-            }
+        }
