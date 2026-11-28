@@ -31,10 +31,15 @@ for (let y = 0; y < WORLD_HEIGHT / TILE_SIZE; y++) {
     map.push(row);
 }
 
+// --- STORY DATA ---
+let cash = 0;
+let missionStage = 0;
+const dinerLocation = { x: 2200, y: 1200 }; // Target for mission 1
+
 const player = {
     x: 1650, y: 1650, radius: 15, 
-    speed: 3.5, // SLOWER WALKING
-    angle: 0, hp: 100, maxHp: 100, 
+    speed: 3.5, angle: 0, 
+    hp: 100, maxHp: 100, 
     isDriving: false, activeVehicle: null
 };
 
@@ -47,14 +52,16 @@ const camera = { x: 0, y: 0 };
 
 let wantedLevel = 0;
 let lastShotTime = 0;
-let muzzleFlash = 0; // For visual effect
+let muzzleFlash = 0;
+let policeSpawnTimer = 0; // Controls spawn rate
 
 function initGame() {
     cars = [
-        { x: 1800, y: 1650, w: 50, h: 25, angle: 0, speed: 0, color: '#ff0055' }, // Bigger cars
+        { x: 1800, y: 1650, w: 50, h: 25, angle: 0, speed: 0, color: '#ff0055' },
         { x: 1650, y: 1400, w: 50, h: 25, angle: Math.PI/2, speed: 0, color: '#00e5ff' }
     ];
     for(let i=0; i<30; i++) spawnPed();
+    updateHUD();
 }
 
 function spawnPed() {
@@ -65,9 +72,9 @@ function spawnPed() {
 }
 
 function spawnPolice() {
-    let px = player.x + (Math.random() > 0.5 ? 500 : -500);
-    let py = player.y + (Math.random() > 0.5 ? 500 : -500);
-    police.push({ x: px, y: py, radius: 12, hp: 50, speed: 5.5, lastShot: 0 }); // Faster cops
+    let px = player.x + (Math.random() > 0.5 ? 600 : -600);
+    let py = player.y + (Math.random() > 0.5 ? 600 : -600);
+    police.push({ x: px, y: py, radius: 12, hp: 50, speed: 5, lastShot: 0 });
 }
 
 let joyActive = false; let joyStart = {x: 0, y: 0}; let joyMove = {x: 0, y: 0};
@@ -104,14 +111,8 @@ function toggleCar() {
 
 function shoot() {
     if (Date.now() - lastShotTime < 200) return;
-    lastShotTime = Date.now();
-    muzzleFlash = 3; // Trigger visual flash
-    
-    // Screen shake
-    body.classList.remove('shake');
-    void body.offsetWidth; // trigger reflow
-    body.classList.add('shake');
-
+    lastShotTime = Date.now(); muzzleFlash = 3;
+    body.classList.remove('shake'); void body.offsetWidth; body.classList.add('shake');
     bullets.push({ x: player.x + Math.cos(player.angle) * 25, y: player.y + Math.sin(player.angle) * 25, vx: Math.cos(player.angle) * 18, vy: Math.sin(player.angle) * 18, life: 50 });
 }
 
@@ -136,34 +137,50 @@ function isColliding(x, y, radius) {
 }
 
 function updateHUD() {
-    document.getElementById('money').innerText = `$${Math.floor(player.hp)}`;
+    document.getElementById('money').innerText = `$${cash}`;
     document.getElementById('health-fill').style.width = Math.max(0, (player.hp / player.maxHp * 100)) + '%';
     document.getElementById('wanted').innerText = '★'.repeat(wantedLevel) + '☆'.repeat(5 - wantedLevel);
+    
+    let obj = document.getElementById('objective');
+    if (missionStage === 0) obj.innerText = "MISSION: Go to Neon Diner";
+    if (missionStage === 1) obj.innerText = "MISSION: Completed. Roam free.";
 }
 
 function update(dt) {
     if (muzzleFlash > 0) muzzleFlash -= 1 * (dt / 16);
 
+    // MISSION CHECK
+    if (missionStage === 0) {
+        let distToDiner = Math.hypot(player.x - dinerLocation.x, player.y - dinerLocation.y);
+        if (distToDiner < 100) {
+            missionStage = 1;
+            cash += 500;
+            alert("JJ: 'I made it to the diner. +$500.'");
+            updateHUD();
+        }
+    }
+
     if (player.isDriving) {
         let car = player.activeVehicle;
         let joyMag = Math.hypot(joyMove.x, joyMove.y);
         
+        // FIXED CAR PHYSICS (Slower, smoother)
         if (joyMag > 0.1) {
             let targetAngle = Math.atan2(joyMove.y, joyMove.x);
             let angleDiff = targetAngle - car.angle;
             while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
             while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
             
-            car.angle += angleDiff * 0.15 * (dt / 16); // Snappier steering
-            car.speed += 0.4 * (dt / 16); // Fast acceleration
+            car.angle += angleDiff * 0.12 * (dt / 16); 
+            car.speed += 0.2 * (dt / 16); 
         } else { 
-            car.speed *= 0.98; // Less friction, coasts further
+            car.speed *= 0.97; 
         }
         
         if (isBraking) car.speed *= 0.85;
         
-        // FAST MAX SPEED
-        car.speed = Math.max(-4, Math.min(16, car.speed));
+        // MAX SPEED FIXED
+        car.speed = Math.max(-3, Math.min(9, car.speed)); 
         
         let nextX = car.x + Math.cos(car.angle) * car.speed * (dt / 16);
         let nextY = car.y + Math.sin(car.angle) * car.speed * (dt / 16);
@@ -210,7 +227,16 @@ function update(dt) {
         if (Math.random() < 0.01) p.angle = Math.random() * Math.PI * 2;
     });
 
-    if (wantedLevel > 0 && police.length < wantedLevel * 3 && Math.random() < 0.03) spawnPolice();
+    // FIXED POLICE SPAWN RATE
+    if (wantedLevel > 0) {
+        policeSpawnTimer += dt;
+        if (policeSpawnTimer > 3000 && police.length < wantedLevel * 2) { // Spawns every 3 seconds
+            spawnPolice();
+            policeSpawnTimer = 0;
+        }
+    } else {
+        policeSpawnTimer = 0;
+    }
 
     police.forEach(p => {
         let dx = player.x - p.x; let dy = player.y - p.y; let dist = Math.hypot(dx, dy);
@@ -218,10 +244,9 @@ function update(dt) {
             let angle = Math.atan2(dy, dx);
             p.x += Math.cos(angle) * p.speed * (dt / 16); p.y += Math.sin(angle) * p.speed * (dt / 16);
         } else {
-            if (Date.now() - p.lastShot > 600) { // SHOOT FASTER
+            if (Date.now() - p.lastShot > 800) { 
                 p.lastShot = Date.now();
                 let angle = Math.atan2(dy, dx);
-                // FASTER BULLETS
                 bullets.push({ x: p.x, y: p.y, vx: Math.cos(angle)*14, vy: Math.sin(angle)*14, life: 60, enemy: true });
             }
         }
@@ -256,10 +281,11 @@ function die() {
 }
 
 function draw() {
-    // Daytime Sky Gradient (Sunlight)
+    // ORANGE SUNSET LIGHTING
     let grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#111122'); // Dark blue top
-    grad.addColorStop(1, '#0a0a0f'); // Darker bottom
+    grad.addColorStop(0, '#2b0f1c'); // Deep purple
+    grad.addColorStop(0.5, '#4a1c0f'); // Rust red
+    grad.addColorStop(1, '#0a0a0f'); // Dark bottom
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
 
     ctx.save(); ctx.translate(-Math.floor(camera.x), -Math.floor(camera.y));
@@ -269,64 +295,68 @@ function draw() {
         for (let x = 0; x < map[y].length; x++) {
             let px = x * TILE_SIZE; let py = y * TILE_SIZE;
             if (map[y][x] === 0) {
-                // Road
-                ctx.fillStyle = '#16161c'; ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                // Road (Warm tint)
+                ctx.fillStyle = '#1a1416'; ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
                 // Yellow Road Lines
-                ctx.fillStyle = '#444'; 
+                ctx.fillStyle = '#a67c00'; 
                 ctx.fillRect(px + TILE_SIZE/2 - 2, py, 4, TILE_SIZE/2 - 10);
                 ctx.fillRect(px + TILE_SIZE/2 - 2, py + TILE_SIZE/2 + 10, 4, TILE_SIZE/2 - 10);
             } else {
-                // Building Shadow (Fake 3D Lighting)
-                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                // Building Shadow (Warm dark)
+                ctx.fillStyle = 'rgba(20,0,0,0.6)';
                 ctx.fillRect(px + 15, py + 15, TILE_SIZE, TILE_SIZE);
                 
-                // Building
-                ctx.fillStyle = '#20202a'; ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                // Building (Warm brick)
+                ctx.fillStyle = '#332225'; ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
                 
-                // Building Windows
-                ctx.fillStyle = 'rgba(0, 229, 255, 0.15)'; 
+                // Building Windows (Sunset Reflection)
+                ctx.fillStyle = 'rgba(255, 170, 0, 0.3)'; 
                 ctx.fillRect(px + 10, py + 10, 20, 20); ctx.fillRect(px + 70, py + 10, 20, 20);
                 ctx.fillRect(px + 10, py + 70, 20, 20); ctx.fillRect(px + 70, py + 70, 20, 20);
                 
                 // Neon Trim
-                ctx.strokeStyle = 'rgba(255,0,85,0.3)'; ctx.lineWidth = 1; ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+                ctx.strokeStyle = 'rgba(255,0,85,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
             }
         }
+    }
+
+    // DRAW MISSION MARKER
+    if (missionStage === 0) {
+        ctx.fillStyle = 'rgba(255, 204, 0, 0.3)';
+        ctx.beginPath(); ctx.arc(dinerLocation.x, dinerLocation.y, 80 + Math.sin(Date.now()/200)*10, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(dinerLocation.x, dinerLocation.y, 80, 0, Math.PI*2); ctx.stroke();
+        
+        // Diner Text
+        ctx.fillStyle = '#ffcc00'; ctx.font = '20px VT323'; ctx.textAlign = 'center';
+        ctx.fillText("NEON DINER", dinerLocation.x, dinerLocation.y - 90);
     }
     
     // Cars
     cars.forEach(car => {
         ctx.save(); ctx.translate(car.x, car.y); ctx.rotate(car.angle);
-        
-        // Car Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-car.w/2 + 5, -car.h/2 + 5, car.w, car.h);
-        
-        // Body
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-car.w/2 + 5, -car.h/2 + 5, car.w, car.h);
         ctx.fillStyle = car.color; ctx.shadowBlur = 10; ctx.shadowColor = car.color;
         ctx.fillRect(-car.w/2, -car.h/2, car.w, car.h);
-        
-        // Windshield
         ctx.fillStyle = '#111'; ctx.fillRect(-5, -car.h/2 + 3, 15, car.h - 6);
-        
-        // Headlights (Beam)
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        // Headlights
+        ctx.fillStyle = 'rgba(255, 200, 100, 0.2)';
         ctx.beginPath(); ctx.moveTo(car.w/2, -car.h/2 + 5); ctx.lineTo(car.w/2 + 60, -30); ctx.lineTo(car.w/2 + 60, 30); ctx.lineTo(car.w/2, car.h/2 - 5); ctx.fill();
-        
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = '#ffcc00';
         ctx.fillRect(car.w/2 - 4, -car.h/2 + 3, 4, 6); ctx.fillRect(car.w/2 - 4, car.h/2 - 9, 4, 6);
         ctx.restore();
     });
 
     // Peds
     peds.forEach(p => {
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.radius, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.radius, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = '#ffcc00'; ctx.shadowBlur = 5; ctx.shadowColor = '#ffcc00';
         ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.fill();
     });
 
     // Police
     police.forEach(p => {
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.radius, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.radius, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = '#00e5ff'; ctx.shadowBlur = 10; ctx.shadowColor = '#00e5ff';
         ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.fill();
     });
@@ -336,21 +366,17 @@ function draw() {
         ctx.fillStyle = b.enemy ? '#00e5ff' : '#ffcc00';
         ctx.shadowBlur = 8; ctx.shadowColor = ctx.fillStyle;
         ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2); ctx.fill();
-        // Bullet trail
         ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx*1.5, b.y - b.vy*1.5); ctx.stroke();
     });
 
     // Player
     if (!player.isDriving) {
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(player.x + 4, player.y + 4, player.radius, 0, Math.PI*2); ctx.fill();
-        
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(player.x + 4, player.y + 4, player.radius, 0, Math.PI*2); ctx.fill();
         ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
         ctx.fillStyle = '#00ff66'; ctx.shadowBlur = 15; ctx.shadowColor = '#00ff66';
         ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.fillRect(0, -4, player.radius + 8, 8);
-        
-        // Muzzle Flash
         if (muzzleFlash > 0) {
             ctx.fillStyle = '#ffcc00';
             ctx.beginPath(); ctx.moveTo(player.radius + 5, -10); ctx.lineTo(player.radius + 30, 0); ctx.lineTo(player.radius + 5, 10); ctx.fill();
